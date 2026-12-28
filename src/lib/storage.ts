@@ -1,0 +1,204 @@
+import { Capacitor } from "@capacitor/core";
+import { Preferences } from "@capacitor/preferences";
+import {
+  DEFAULT_MODEL,
+  DEFAULT_SETTINGS,
+  DEFAULT_TARGETS,
+  TARGET_BOUNDS,
+  type AppSettings,
+  type DailyTargets,
+  type LoggedMeal,
+} from "../types/nutrition";
+
+export const SETTINGS_KEY = "sculptscan_settings";
+export const TARGETS_KEY = "sculptscan_targets";
+
+export interface StorageAdapter {
+  get(key: string): Promise<string | null>;
+  set(key: string, value: string): Promise<void>;
+  remove(key: string): Promise<void>;
+}
+
+const capacitorAdapter: StorageAdapter = {
+  async get(key) {
+    const { value } = await Preferences.get({ key });
+    return value ?? null;
+  },
+  async set(key, value) {
+    await Preferences.set({ key, value });
+  },
+  async remove(key) {
+    await Preferences.remove({ key });
+  },
+};
+
+const webAdapter: StorageAdapter = {
+  async get(key) {
+    try {
+      return window.localStorage.getItem(key);
+    } catch {
+      return null;
+    }
+  },
+  async set(key, value) {
+    try {
+      window.localStorage.setItem(key, value);
+    } catch {
+      // Ignore quota or private-browsing storage errors on web preview.
+    }
+  },
+  async remove(key) {
+    try {
+      window.localStorage.removeItem(key);
+    } catch {
+      // Ignore storage access errors on web preview.
+    }
+  },
+};
+
+function getDefaultAdapter(): StorageAdapter {
+  return Capacitor.isNativePlatform() ? capacitorAdapter : webAdapter;
+}
+
+export function getLocalDateKey(date: Date = new Date()): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+export function getLogsKey(dateKey: string): string {
+  return `sculptscan_logs_${dateKey}`;
+}
+
+function clampField(value: unknown, fallback: number, min: number, max: number): number {
+  const num = typeof value === "number" ? value : Number(value);
+  if (!Number.isFinite(num)) return fallback;
+  return Math.min(max, Math.max(min, Math.round(num)));
+}
+
+export function clampTargets(input: Partial<DailyTargets>): DailyTargets {
+  return {
+    calories: clampField(input.calories, DEFAULT_TARGETS.calories, TARGET_BOUNDS.calories.min, TARGET_BOUNDS.calories.max),
+    protein: clampField(input.protein, DEFAULT_TARGETS.protein, TARGET_BOUNDS.protein.min, TARGET_BOUNDS.protein.max),
+    sodium: clampField(input.sodium, DEFAULT_TARGETS.sodium, TARGET_BOUNDS.sodium.min, TARGET_BOUNDS.sodium.max),
+    potassium: clampField(
+      input.potassium,
+      DEFAULT_TARGETS.potassium,
+      TARGET_BOUNDS.potassium.min,
+      TARGET_BOUNDS.potassium.max,
+    ),
+  };
+}
+
+function parseJsonObject(raw: string | null): Record<string, unknown> | null {
+  if (!raw) return null;
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
+    return parsed as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+}
+
+export async function loadSettings(adapter: StorageAdapter = getDefaultAdapter()): Promise<AppSettings> {
+  const obj = parseJsonObject(await adapter.get(SETTINGS_KEY));
+  if (!obj) return { ...DEFAULT_SETTINGS };
+  return {
+    apiKey: typeof obj.apiKey === "string" ? obj.apiKey : "",
+    model:
+      typeof obj.model === "string" && obj.model.trim().length > 0
+        ? obj.model.trim()
+        : DEFAULT_MODEL,
+    onboardingCompleted: Boolean(obj.onboardingCompleted),
+  };
+}
+
+export async function saveSettings(
+  settings: AppSettings,
+  adapter: StorageAdapter = getDefaultAdapter(),
+): Promise<void> {
+  const normalized: AppSettings = {
+    apiKey: settings.apiKey.trim(),
+    model: settings.model.trim() || DEFAULT_MODEL,
+    onboardingCompleted: Boolean(settings.onboardingCompleted),
+  };
+  await adapter.set(SETTINGS_KEY, JSON.stringify(normalized));
+}
+
+export async function loadTargets(adapter: StorageAdapter = getDefaultAdapter()): Promise<DailyTargets> {
+  const obj = parseJsonObject(await adapter.get(TARGETS_KEY));
+  if (!obj) return { ...DEFAULT_TARGETS };
+  return clampTargets(obj as Partial<DailyTargets>);
+}
+
+export async function saveTargets(
+  targets: DailyTargets,
+  adapter: StorageAdapter = getDefaultAdapter(),
+): Promise<void> {
+  await adapter.set(TARGETS_KEY, JSON.stringify(clampTargets(targets)));
+}
+
+function isValidLoggedMeal(entry: unknown): entry is LoggedMeal {
+  if (!entry || typeof entry !== "object" || Array.isArray(entry)) return false;
+  const meal = entry as Record<string, unknown>;
+  return (
+    typeof meal.id === "string" &&
+    typeof meal.mealName === "string" &&
+    typeof meal.loggedAt === "string" &&
+    typeof meal.totals === "object" &&
+    meal.totals !== null
+  );
+}
+
+export async function loadLogs(
+  dateKey: string,
+  adapter: StorageAdapter = getDefaultAdapter(),
+): Promise<LoggedMeal[]> {
+  const raw = await adapter.get(getLogsKey(dateKey));
+  if (!raw) return [];
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(isValidLoggedMeal);
+  } catch {
+    return [];
+  }
+}
+
+export async function addMealLog(
+  dateKey: string,
+  meal: LoggedMeal,
+  adapter: StorageAdapter = getDefaultAdapter(),
+): Promise<LoggedMeal[]> {
+  const current = await loadLogs(dateKey, adapter);
+  const next = [meal, ...current];
+  await adapter.set(getLogsKey(dateKey), JSON.stringify(next));
+  return next;
+}
+
+export async function deleteMealLog(
+  dateKey: string,
+  mealId: string,
+  adapter: StorageAdapter = getDefaultAdapter(),
+): Promise<LoggedMeal[]> {
+  const current = await loadLogs(dateKey, adapter);
+  const next = current.filter((m) => m.id !== mealId);
+  await adapter.set(getLogsKey(dateKey), JSON.stringify(next));
+  return next;
+}
+
+export async function restoreMealLog(
+  dateKey: string,
+  meal: LoggedMeal,
+  index: number,
+  adapter: StorageAdapter = getDefaultAdapter(),
+): Promise<LoggedMeal[]> {
+  const current = await loadLogs(dateKey, adapter);
+  if (current.some((m) => m.id === meal.id)) return current;
+  const safeIndex = Math.min(current.length, Math.max(0, index));
+  const next = [...current.slice(0, safeIndex), meal, ...current.slice(safeIndex)];
+  await adapter.set(getLogsKey(dateKey), JSON.stringify(next));
+  return next;
+}

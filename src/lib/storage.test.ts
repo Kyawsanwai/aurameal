@@ -1,0 +1,143 @@
+import { describe, expect, it } from "vitest";
+import {
+  addMealLog,
+  clampTargets,
+  deleteMealLog,
+  getLocalDateKey,
+  getLogsKey,
+  loadLogs,
+  loadSettings,
+  loadTargets,
+  restoreMealLog,
+  saveSettings,
+  saveTargets,
+  SETTINGS_KEY,
+  TARGETS_KEY,
+  type StorageAdapter,
+} from "./storage";
+import { DEFAULT_SETTINGS, DEFAULT_TARGETS, type LoggedMeal } from "../types/nutrition";
+
+function createMemoryAdapter(initial: Record<string, string> = {}): StorageAdapter {
+  const store = new Map(Object.entries(initial));
+  return {
+    async get(key) {
+      return store.has(key) ? store.get(key)! : null;
+    },
+    async set(key, value) {
+      store.set(key, value);
+    },
+    async remove(key) {
+      store.delete(key);
+    },
+  };
+}
+
+function makeMeal(id: string, name: string): LoggedMeal {
+  return {
+    id,
+    mealName: name,
+    loggedAt: "2026-12-28T12:00:00.000Z",
+    portion: 1,
+    adjusted: false,
+    totals: {
+      calories: 400,
+      protein: 35,
+      carbs: 30,
+      fat: 14,
+      fiber: 6,
+      sodium: 500,
+      potassium: 700,
+    },
+    bloatRisk: { level: "Low", reason: "Balanced" },
+    bellyFatScore: { score: 8, reason: "High protein" },
+    contextTags: ["Homemade"],
+    note: "",
+    thumbnailDataUrl: "data:image/jpeg;base64,thumb",
+  };
+}
+
+describe("storage persistence layer", () => {
+  it("formats local date key using local calendar values, not UTC", () => {
+    expect(getLocalDateKey(new Date(2026, 11, 28, 23, 55, 0))).toBe("2026-12-28");
+    expect(getLocalDateKey(new Date(2026, 0, 1, 0, 10, 0))).toBe("2026-01-01");
+    expect(getLogsKey("2026-12-28")).toBe("sculptscan_logs_2026-12-28");
+  });
+
+  it("loads default settings and recovers cleanly from corrupt JSON", async () => {
+    expect(await loadSettings(createMemoryAdapter())).toEqual(DEFAULT_SETTINGS);
+    expect(await loadSettings(createMemoryAdapter({ [SETTINGS_KEY]: "{broken" }))).toEqual(
+      DEFAULT_SETTINGS,
+    );
+    expect(await loadSettings(createMemoryAdapter({ [SETTINGS_KEY]: "[]" }))).toEqual(
+      DEFAULT_SETTINGS,
+    );
+  });
+
+  it("persists settings including onboardingCompleted flag", async () => {
+    const adapter = createMemoryAdapter();
+    await saveSettings(
+      { apiKey: "test-key", model: "gemini-2.5-flash", onboardingCompleted: true },
+      adapter,
+    );
+    expect(await loadSettings(adapter)).toEqual({
+      apiKey: "test-key",
+      model: "gemini-2.5-flash",
+      onboardingCompleted: true,
+    });
+  });
+
+  it("clamps targets within allowed bounds and recovers from corrupt JSON", async () => {
+    expect(clampTargets({ calories: 10, protein: 999, sodium: 99999, potassium: 0 })).toEqual({
+      calories: 500,
+      protein: 400,
+      sodium: 6000,
+      potassium: 500,
+    });
+    expect(await loadTargets(createMemoryAdapter({ [TARGETS_KEY]: "{bad json" }))).toEqual(
+      DEFAULT_TARGETS,
+    );
+
+    const adapter = createMemoryAdapter({
+      [TARGETS_KEY]: JSON.stringify({ calories: 10, protein: 120, sodium: 99999, potassium: 3800 }),
+    });
+    expect(await loadTargets(adapter)).toEqual({
+      calories: 500,
+      protein: 120,
+      sodium: 6000,
+      potassium: 3800,
+    });
+
+    await saveTargets({ calories: 1850, protein: 130, sodium: 1600, potassium: 4000 }, adapter);
+    expect(await loadTargets(adapter)).toEqual({
+      calories: 1850,
+      protein: 130,
+      sodium: 1600,
+      potassium: 4000,
+    });
+  });
+
+  it("recovers empty logs from corrupt or non-array payloads", async () => {
+    const dateKey = "2026-12-28";
+    expect(await loadLogs(dateKey, createMemoryAdapter({ [getLogsKey(dateKey)]: "not-json" }))).toEqual([]);
+    expect(await loadLogs(dateKey, createMemoryAdapter({ [getLogsKey(dateKey)]: "{}" }))).toEqual([]);
+  });
+
+  it("prepends new meals, deletes by id, and restores deleted meal at original index", async () => {
+    const adapter = createMemoryAdapter();
+    const dateKey = "2026-12-28";
+    const first = makeMeal("m1", "Breakfast");
+    const second = makeMeal("m2", "Lunch");
+    const third = makeMeal("m3", "Dinner");
+
+    await addMealLog(dateKey, first, adapter);
+    await addMealLog(dateKey, second, adapter);
+    const afterAdd = await addMealLog(dateKey, third, adapter);
+    expect(afterAdd.map((m) => m.id)).toEqual(["m3", "m2", "m1"]);
+
+    const afterDelete = await deleteMealLog(dateKey, "m2", adapter);
+    expect(afterDelete.map((m) => m.id)).toEqual(["m3", "m1"]);
+
+    const afterRestore = await restoreMealLog(dateKey, second, 1, adapter);
+    expect(afterRestore.map((m) => m.id)).toEqual(["m3", "m2", "m1"]);
+  });
+});
