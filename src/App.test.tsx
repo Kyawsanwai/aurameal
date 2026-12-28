@@ -19,6 +19,14 @@ const mockSyncWaterReminders = vi.fn(
     count: 7,
   }),
 );
+const mockSyncStreakReminder = vi.fn(
+  async (
+    _config: import("./types/nutrition").WaterReminderSettings,
+    _streak: import("./types/nutrition").StreakStats,
+  ): Promise<{ status: "scheduled" | "disabled" | "denied" | "web_fallback" }> => ({
+    status: "web_fallback",
+  }),
+);
 let latestBackHandler: (() => boolean) | null = null;
 let latestResumeHandler: (() => void) | null = null;
 
@@ -105,6 +113,8 @@ vi.mock("./lib/notifications", async () => {
       mockSendInstantAlert(...args),
     syncWaterReminders: (...args: Parameters<typeof actual.syncWaterReminders>) =>
       mockSyncWaterReminders(...args),
+    syncStreakReminder: (...args: Parameters<typeof actual.syncStreakReminder>) =>
+      mockSyncStreakReminder(...args),
   };
 });
 
@@ -203,6 +213,7 @@ beforeEach(() => {
   mockCapturePhoto.mockResolvedValue(fakePhoto);
   mockSendInstantAlert.mockReset().mockResolvedValue("in_app_only");
   mockSyncWaterReminders.mockReset().mockResolvedValue({ status: "web_fallback", count: 7 });
+  mockSyncStreakReminder.mockReset().mockResolvedValue({ status: "web_fallback" });
   latestBackHandler = null;
   latestResumeHandler = null;
   if (!HTMLDialogElement.prototype.showModal) {
@@ -263,18 +274,22 @@ describe("SculptScan pastel App shell with Water Counter & Alerts", () => {
     expect(await screen.findByTestId("guided-tour")).toBeInTheDocument();
   });
 
-  it("renders SculptHero, logs water from quick-add & WaterSheet, toggles reminders, and sends test alert", async () => {
+  it("pokes Pipo owl, ignites streak on water log, toggles streak reminder, and sends test alerts", async () => {
     const user = userEvent.setup();
     seedApp();
     render(<App />);
 
-    expect(await screen.findByTestId("sculpt-hero")).toBeInTheDocument();
+    const pipo = await screen.findByTestId("sculpt-hero");
+    await user.click(pipo);
+    expect(await screen.findByTestId("pipo-bubble")).toBeInTheDocument();
 
-    // Quick-add +250 ml from Scan ready screen
+    // Quick-add +250 ml from Scan ready screen -> ignites day 1 streak!
     await user.click(screen.getByRole("button", { name: /\+250 ml Water/i }));
     await waitFor(() => {
       expect(window.localStorage.getItem(getWaterKey(getLocalDateKey()))).toContain("250");
     });
+    expect(await screen.findByTestId("streak-pill")).toHaveTextContent("1d");
+    expect(mockSyncStreakReminder).toHaveBeenCalled();
 
     // Open WaterSheet from header Water Ring button
     await user.click(screen.getByRole("button", { name: /open water counter and alerts/i }));
@@ -287,13 +302,19 @@ describe("SculptScan pastel App shell with Water Counter & Alerts", () => {
     });
     await user.click(within(waterDialog).getByRole("button", { name: /undo last/i }));
 
-    // Toggle reminders on & send test alert
+    // Toggle reminders & streak reminder, then send both test alerts
     await user.click(within(waterDialog).getByRole("button", { name: /toggle hydration reminders/i }));
     expect(mockSyncWaterReminders).toHaveBeenCalled();
-    await user.click(within(waterDialog).getByRole("button", { name: /send test alert/i }));
+    await user.click(within(waterDialog).getByRole("button", { name: /toggle streak reminder/i }));
+    await user.click(within(waterDialog).getByRole("button", { name: /test water alert/i }));
     expect(mockSendInstantAlert).toHaveBeenCalledWith(
       "Hydration Check",
       expect.stringContaining("250 ml"),
+    );
+    await user.click(within(waterDialog).getByRole("button", { name: /test streak alert/i }));
+    expect(mockSendInstantAlert).toHaveBeenCalledWith(
+      expect.stringContaining("streak"),
+      expect.any(String),
     );
 
     // Hardware back closes WaterSheet cleanly
@@ -311,6 +332,7 @@ describe("SculptScan pastel App shell with Water Counter & Alerts", () => {
     await user.click(screen.getByRole("tab", { name: /today/i }));
     expect(await screen.findByRole("button", { name: /add 250 ml water/i })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /add 250 ml water/i }));
+    expect(await screen.findByTestId("today-streak-badge")).toHaveTextContent("1");
 
     // Open History tab -> switch to Water metric
     await user.click(screen.getByRole("tab", { name: /history/i }));
@@ -366,13 +388,15 @@ describe("SculptScan pastel App shell with Water Counter & Alerts", () => {
     });
 
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(1500);
+      await vi.advanceTimersByTimeAsync(1600);
     });
+    expect(screen.getByTestId("scan-laser")).toBeInTheDocument();
+    expect(screen.getByTestId("scan-status-pill")).toHaveTextContent(/Estimating calories/i);
     expect(screen.queryByTestId("thinking-orb")).not.toBeInTheDocument();
     expect(screen.getByTestId("border-beam")).toHaveAttribute("data-active", "false");
 
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(600);
+      await vi.advanceTimersByTimeAsync(500);
     });
     expect(screen.getByTestId("thinking-orb")).toBeInTheDocument();
     expect(screen.getByTestId("border-beam")).toHaveAttribute("data-active", "false");

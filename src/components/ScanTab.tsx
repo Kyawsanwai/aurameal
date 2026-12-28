@@ -16,7 +16,7 @@ import {
   X,
 } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { useMemo, useRef, type ChangeEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import {
   MorphingLightbox,
   type LightboxImage,
@@ -50,6 +50,7 @@ import {
   type DailyTargets,
   type IngredientItem,
   type MealAnalysis,
+  type StreakStats,
 } from "@/types/nutrition";
 import { IngredientEditDialog } from "./IngredientEditDialog";
 import { IosSheet } from "./IosSheet";
@@ -75,6 +76,8 @@ export interface ScanTabProps {
   todaySodium: number;
   todayWaterMl: number;
   targets: DailyTargets;
+  streak?: StreakStats;
+  streakCelebrateKey?: number;
   lightboxOpen: boolean;
   onLightboxChange: (open: boolean) => void;
   activeSheet: ScanSheetType;
@@ -100,6 +103,12 @@ export interface ScanTabProps {
 }
 
 const PORTION_TICKS = [0.5, 1, 1.5, 2];
+const SCAN_PHASES = [
+  "Detecting ingredients…",
+  "Estimating calories…",
+  "Checking sodium & bloat…",
+  "Balancing potassium…",
+] as const;
 
 export function ScanTab({
   stage,
@@ -118,6 +127,8 @@ export function ScanTab({
   todaySodium,
   todayWaterMl,
   targets,
+  streak,
+  streakCelebrateKey = 0,
   lightboxOpen,
   onLightboxChange,
   activeSheet,
@@ -144,6 +155,18 @@ export function ScanTab({
   const reduce = useReducedMotion();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const cameraInputRef = useRef<HTMLInputElement | null>(null);
+  const [scanPhaseIdx, setScanPhaseIdx] = useState(0);
+
+  useEffect(() => {
+    if (stage !== "analyzing") {
+      setScanPhaseIdx(0);
+      return;
+    }
+    const id = window.setInterval(() => {
+      setScanPhaseIdx((idx) => (idx + 1) % SCAN_PHASES.length);
+    }, 1350);
+    return () => window.clearInterval(id);
+  }, [stage]);
 
   const mealTotals = useMemo(() => {
     if (!analysis) return null;
@@ -346,7 +369,8 @@ export function ScanTab({
                   waterMl={todayWaterMl}
                   waterGoalMl={targets.waterMl}
                   sodiumStatus={currentSodiumStatus}
-                  onCapture={() => void handleCapture("camera")}
+                  streak={streak}
+                  celebrateKey={streakCelebrateKey}
                 />
                 <h1 className="mt-5 text-[28px] font-semibold leading-[1.08] tracking-[-0.03em] text-[#2B2320]">
                   Scan Meal
@@ -446,16 +470,61 @@ export function ScanTab({
                   </div>
 
                   {stage === "analyzing" && (
-                    <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#262120]/85 via-[#262120]/45 to-transparent px-4 pb-4 pt-12">
-                      <p className="text-[15px] font-semibold tracking-[-0.01em] text-[#FFFDFB]">
-                        {retryStatus
-                          ? `Retrying (${retryStatus})…`
-                          : "Analyzing macros & sodium…"}
-                      </p>
-                      <p className="mt-0.5 text-xs text-[#FFFDFB]/80">
-                        Checking sauces, oils, and electrolytes
-                      </p>
-                    </div>
+                    <>
+                      {/* Optical Laser Sweep & Corner Reticles */}
+                      <div
+                        data-testid="scan-laser"
+                        aria-hidden="true"
+                        className="pointer-events-none absolute inset-0 overflow-hidden"
+                      >
+                        <div className="absolute inset-0 bg-[#262120]/16" />
+
+                        {/* 4 Breathing Corner Reticle Brackets */}
+                        <motion.div
+                          className="absolute inset-5"
+                          animate={reduce ? undefined : { scale: [1, 0.97, 1], opacity: [0.85, 1, 0.85] }}
+                          transition={{ duration: 1.6, repeat: Infinity, ease: "easeInOut" }}
+                        >
+                          <span className="absolute left-0 top-0 h-7 w-7 rounded-tl-xl border-l-[3px] border-t-[3px] border-[#FFB093] drop-shadow-[0_1px_4px_rgba(0,0,0,0.4)]" />
+                          <span className="absolute right-0 top-0 h-7 w-7 rounded-tr-xl border-r-[3px] border-t-[3px] border-[#FFB093] drop-shadow-[0_1px_4px_rgba(0,0,0,0.4)]" />
+                          <span className="absolute bottom-0 left-0 h-7 w-7 rounded-bl-xl border-b-[3px] border-l-[3px] border-[#FFB093] drop-shadow-[0_1px_4px_rgba(0,0,0,0.4)]" />
+                          <span className="absolute bottom-0 right-0 h-7 w-7 rounded-br-xl border-b-[3px] border-r-[3px] border-[#FFB093] drop-shadow-[0_1px_4px_rgba(0,0,0,0.4)]" />
+                        </motion.div>
+
+                        {/* Sweeping Peach-Coral Laser Beam */}
+                        {!reduce && (
+                          <motion.div
+                            className="absolute inset-x-4 top-5 h-1 rounded-full"
+                            style={{
+                              background:
+                                "linear-gradient(90deg, transparent 0%, #EE7A5A 18%, #FFE1D1 50%, #EE7A5A 82%, transparent 100%)",
+                              boxShadow:
+                                "0 0 18px 4px rgba(238,122,90,0.62), 0 0 4px 1px rgba(255,244,236,0.9)",
+                            }}
+                            animate={{ y: ["0px", "220px", "0px"] }}
+                            transition={{ duration: 2.0, repeat: Infinity, ease: "easeInOut" }}
+                          />
+                        )}
+                      </div>
+
+                      <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#262120]/88 via-[#262120]/45 to-transparent px-4 pb-4 pt-12">
+                        <motion.p
+                          key={retryStatus ? `retry-${retryStatus}` : `phase-${scanPhaseIdx}`}
+                          data-testid="scan-status-pill"
+                          initial={{ opacity: 0, y: 4 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          transition={{ duration: reduce ? 0 : 0.2 }}
+                          className="text-[15px] font-semibold tracking-[-0.01em] text-[#FFFDFB]"
+                        >
+                          {retryStatus
+                            ? `Retrying (${retryStatus})…`
+                            : SCAN_PHASES[scanPhaseIdx]}
+                        </motion.p>
+                        <p className="mt-0.5 text-xs text-[#FFFDFB]/80">
+                          Checking sauces, oils, and electrolytes
+                        </p>
+                      </div>
+                    </>
                   )}
                 </div>
               </BorderBeam>

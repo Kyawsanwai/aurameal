@@ -87,12 +87,21 @@ export interface WaterEntry {
 
 export type WaterReminderInterval = 1 | 2 | 3;
 
+export interface StreakStats {
+  currentStreak: number;
+  bestStreak: number;
+  loggedToday: boolean;
+  streakAtRisk: boolean;
+}
+
 export interface WaterReminderSettings {
   enabled: boolean;
   intervalHours: WaterReminderInterval;
   startHour: number;
   endHour: number;
   sodiumAlertEnabled: boolean;
+  streakReminderEnabled: boolean;
+  streakReminderHour: number;
 }
 
 export const DEFAULT_WATER_REMINDERS: WaterReminderSettings = {
@@ -101,6 +110,8 @@ export const DEFAULT_WATER_REMINDERS: WaterReminderSettings = {
   startHour: 9,
   endHour: 21,
   sodiumAlertEnabled: true,
+  streakReminderEnabled: true,
+  streakReminderHour: 20,
 };
 
 export type BiologicalSex = "male" | "female";
@@ -142,6 +153,8 @@ export interface AppSettings {
   soundEnabled: boolean;
   userProfile: UserProfile;
   waterReminders: WaterReminderSettings;
+  bestStreak?: number;
+  apiKeyCleared?: boolean;
 }
 
 export const DEFAULT_TARGETS: DailyTargets = {
@@ -161,7 +174,7 @@ export const TARGET_BOUNDS: Record<keyof DailyTargets, { min: number; max: numbe
 };
 
 export const DEFAULT_MODEL = "gemini-3-flash-preview";
-export const PRESET_MODELS = ["gemini-3-flash-preview", "gemini-2.5-flash"] as const;
+export const PRESET_MODELS = ["gemini-3-flash-preview", "gemini-3.1-flash-lite-preview"] as const;
 
 export const DEFAULT_SETTINGS: AppSettings = {
   apiKey: "",
@@ -171,6 +184,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   soundEnabled: true,
   userProfile: { ...DEFAULT_USER_PROFILE },
   waterReminders: { ...DEFAULT_WATER_REMINDERS },
+  bestStreak: 0,
+  apiKeyCleared: false,
 };
 
 export const ZERO_TOTALS: MacroTotals = {

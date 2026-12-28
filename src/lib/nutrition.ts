@@ -6,6 +6,7 @@ import type {
   IngredientItem,
   LoggedMeal,
   MacroTotals,
+  StreakStats,
   UnitSystem,
   UserProfile,
   WaterEntry,
@@ -351,6 +352,11 @@ export function clampWaterReminders(
     ? Math.max(startHour + 1, Math.min(23, Math.round(endRaw)))
     : Math.max(startHour + 1, DEFAULT_WATER_REMINDERS.endHour);
 
+  const streakHourRaw = Number(input.streakReminderHour);
+  const streakReminderHour = Number.isFinite(streakHourRaw)
+    ? Math.min(23, Math.max(12, Math.round(streakHourRaw)))
+    : DEFAULT_WATER_REMINDERS.streakReminderHour;
+
   return {
     enabled: Boolean(input.enabled),
     intervalHours,
@@ -360,5 +366,30 @@ export function clampWaterReminders(
       typeof input.sodiumAlertEnabled === "boolean"
         ? input.sodiumAlertEnabled
         : DEFAULT_WATER_REMINDERS.sodiumAlertEnabled,
+    streakReminderEnabled:
+      typeof input.streakReminderEnabled === "boolean"
+        ? input.streakReminderEnabled
+        : DEFAULT_WATER_REMINDERS.streakReminderEnabled,
+    streakReminderHour,
+  };
+}
+
+export function computeStreakFromActivity(
+  activeNewestFirst: boolean[],
+  previousBest = 0,
+): StreakStats {
+  const safePrevBest = Number.isFinite(previousBest) && previousBest > 0 ? Math.round(previousBest) : 0;
+  const loggedToday = Boolean(activeNewestFirst[0]);
+  let currentStreak = 0;
+  const startIdx = loggedToday ? 0 : 1;
+  for (let i = startIdx; i < activeNewestFirst.length; i++) {
+    if (!activeNewestFirst[i]) break;
+    currentStreak++;
+  }
+  return {
+    currentStreak,
+    bestStreak: Math.max(safePrevBest, currentStreak),
+    loggedToday,
+    streakAtRisk: !loggedToday && currentStreak > 0,
   };
 }

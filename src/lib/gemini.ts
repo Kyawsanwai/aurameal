@@ -396,6 +396,7 @@ export async function analyzeMealWithGemini(params: {
   const body = {
     contents: [
       {
+        role: "user",
         parts: [
           {
             text: buildAnalysisPrompt(
@@ -441,8 +442,20 @@ export async function analyzeMealWithGemini(params: {
     throw new GeminiError("bad_response", "Gemini returned invalid JSON.");
   }
 
-  const text = (json as { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }> })
-    ?.candidates?.[0]?.content?.parts?.[0]?.text;
+  const parts = (
+    json as {
+      candidates?: Array<{
+        content?: { parts?: Array<{ text?: string; thought?: boolean }> };
+      }>;
+    }
+  )?.candidates?.[0]?.content?.parts;
+  const text = Array.isArray(parts)
+    ? parts
+        .filter((part) => !part?.thought && typeof part?.text === "string")
+        .map((part) => part.text)
+        .join("")
+        .trim()
+    : "";
 
   if (!text) {
     throw new GeminiError("bad_response", "Gemini returned an empty analysis. Try another photo.");

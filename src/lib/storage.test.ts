@@ -4,6 +4,7 @@ import {
   addWaterEntry,
   clampTargets,
   deleteMealLog,
+  getBundledApiKey,
   getLocalDateKey,
   getLogsKey,
   getRecentDateKeys,
@@ -11,6 +12,7 @@ import {
   loadLogs,
   loadRecentDays,
   loadSettings,
+  loadStreakStats,
   loadTargets,
   loadWaterEntries,
   restoreMealLog,
@@ -102,27 +104,33 @@ describe("storage persistence layer", () => {
       startHour: 8,
       endHour: 20,
       sodiumAlertEnabled: false,
+      streakReminderEnabled: false,
+      streakReminderHour: 19,
     };
     await saveSettings(
       {
         apiKey: "test-key",
-        model: "gemini-2.5-flash",
+        model: "gemini-3.1-flash-lite-preview",
         onboardingCompleted: true,
         tourCompleted: true,
         soundEnabled: false,
         userProfile: customProfile,
         waterReminders: customReminders,
+        bestStreak: 4,
+        apiKeyCleared: false,
       },
       adapter,
     );
     expect(await loadSettings(adapter)).toEqual({
       apiKey: "test-key",
-      model: "gemini-2.5-flash",
+      model: "gemini-3.1-flash-lite-preview",
       onboardingCompleted: true,
       tourCompleted: true,
       soundEnabled: false,
       userProfile: customProfile,
       waterReminders: customReminders,
+      bestStreak: 4,
+      apiKeyCleared: false,
     });
 
     // Legacy settings without soundEnabled, userProfile, or waterReminders default cleanly
@@ -138,6 +146,40 @@ describe("storage persistence layer", () => {
     expect(loadedLegacy.soundEnabled).toBe(true);
     expect(loadedLegacy.userProfile).toEqual(DEFAULT_USER_PROFILE);
     expect(loadedLegacy.waterReminders).toEqual(DEFAULT_WATER_REMINDERS);
+    expect(loadedLegacy.bestStreak).toBe(0);
+    expect(loadedLegacy.apiKeyCleared).toBe(false);
+    expect(getBundledApiKey()).toBe("");
+  });
+
+  it("loads streak stats across consecutive days using meals or >=250ml water", async () => {
+    const adapter = createMemoryAdapter();
+    const ref = new Date(2026, 11, 28, 12, 0, 0);
+    await addMealLog("2026-12-26", makeMeal("m-26", "Oats"), adapter);
+    await addWaterEntry("2026-12-27", 250, adapter);
+
+    const atRisk = await loadStreakStats(1, ref, adapter);
+    expect(atRisk).toEqual({
+      currentStreak: 2,
+      bestStreak: 2,
+      loggedToday: false,
+      streakAtRisk: true,
+    });
+
+    // Small water sip (<250 ml) does not ignite today's streak
+    await addWaterEntry("2026-12-28", 150, adapter);
+    const stillAtRisk = await loadStreakStats(2, ref, adapter);
+    expect(stillAtRisk.loggedToday).toBe(false);
+    expect(stillAtRisk.currentStreak).toBe(2);
+
+    // Reaching 250 ml total today extends streak to 3
+    await addWaterEntry("2026-12-28", 100, adapter);
+    const ignited = await loadStreakStats(2, ref, adapter);
+    expect(ignited).toEqual({
+      currentStreak: 3,
+      bestStreak: 3,
+      loggedToday: true,
+      streakAtRisk: false,
+    });
   });
 
   it("returns 7 recent local date keys oldest-to-newest and aggregates DayHistoryEntry totals", async () => {

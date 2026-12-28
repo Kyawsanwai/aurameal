@@ -3,9 +3,9 @@ import { Joyride, STATUS, type EventData, type Step } from "react-joyride";
 const TOUR_STEPS: Step[] = [
   {
     target: '[data-tour="orb-scan"]',
-    title: "Scan & live rings",
+    title: "Meet Pipo & live rings",
     content:
-      "Tap the viewfinder to scan a meal. The outer terracotta ring tracks calories and the inner glacier ring tracks water.",
+      "Tap Pipo to chat and celebrate your streak. The outer peach ring tracks calories and the inner sky aqua ring tracks water.",
     placement: "bottom",
     skipBeacon: true,
   },

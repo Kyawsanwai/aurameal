@@ -1,4 +1,4 @@
-import { ChevronRight, Droplets, Sparkles, UtensilsCrossed } from "lucide-react";
+import { ChevronRight, Droplets, Flame, Sparkles, UtensilsCrossed } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
 import { useMemo } from "react";
 import {
@@ -17,13 +17,14 @@ import {
   formatWhole,
   getSodiumStatus,
 } from "@/lib/nutrition";
-import type { DailyTargets, LoggedMeal } from "@/types/nutrition";
+import type { DailyTargets, LoggedMeal, StreakStats } from "@/types/nutrition";
 import { EmptyBowlArt } from "./EmptyBowlArt";
 
 export interface TodayTabProps {
   meals: LoggedMeal[];
   waterMl: number;
   targets: DailyTargets;
+  streak?: StreakStats;
   onAddWater: (amountMl: number) => void;
   onOpenWaterSheet: () => void;
   onOpenMealsSheet: () => void;
@@ -103,6 +104,7 @@ export function TodayTab({
   meals,
   waterMl,
   targets,
+  streak,
   onAddWater,
   onOpenWaterSheet,
   onOpenMealsSheet,
@@ -143,7 +145,27 @@ export function TodayTab({
           <p className="text-xs font-medium text-[#7D716B]">{dateLabel}</p>
         </div>
 
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="flex shrink-0 items-center gap-1.5">
+          {streak && streak.currentStreak > 0 && (
+            <motion.span
+              data-testid="today-streak-badge"
+              initial={false}
+              animate={
+                streak.streakAtRisk && !reduce
+                  ? { scale: [1, 1.06, 1] }
+                  : { scale: 1 }
+              }
+              transition={{ duration: 1.5, repeat: Infinity, ease: "easeInOut" }}
+              className={`inline-flex items-center gap-0.5 whitespace-nowrap rounded-full border px-2 py-1 text-[11px] font-bold tabular-nums ${
+                streak.streakAtRisk
+                  ? "border-[#F59EA3] bg-[#FFE8EA] text-[#B42F36]"
+                  : "border-[#F5C58A] bg-[#FFF2DF] text-[#B85E0A]"
+              }`}
+            >
+              <Flame className="h-3 w-3 shrink-0" />
+              {streak.currentStreak}
+            </motion.span>
+          )}
           <Badge
             tone={
               naK.tone === "good"
@@ -165,7 +187,7 @@ export function TodayTab({
               feedbackTap();
               onOpenMealsSheet();
             }}
-            className="ios-press ios-glass inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-semibold text-[#2B2320] tabular-nums"
+            className="ios-press ios-glass inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-1.5 text-xs font-semibold text-[#2B2320] tabular-nums"
           >
             Meals ({meals.length})
             <ChevronRight className="h-3.5 w-3.5 text-[#7D716B]" />

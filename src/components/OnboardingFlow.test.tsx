@@ -41,10 +41,11 @@ describe("SculptHero and 4-step pastel OnboardingFlow", () => {
         waterMl={1000}
         waterGoalMl={2500}
         sodiumStatus="ok"
-        onCapture={() => {}}
+        streak={{ currentStreak: 3, bestStreak: 5, loggedToday: true, streakAtRisk: false }}
       />,
     );
-    expect(screen.getByRole("button", { name: /tap hero illustration/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /tap pipo the owl/i })).toBeInTheDocument();
+    expect(screen.getByTestId("streak-pill")).toHaveTextContent("3d");
   });
 
   it("collects body metrics, computes water goal, fine-tunes targets, toggles hydration reminders, and saves", async () => {
@@ -103,8 +104,8 @@ describe("SculptHero and 4-step pastel OnboardingFlow", () => {
     const keyInput = await screen.findByLabelText(/gemini api key/i);
     expect(keyInput).toHaveAttribute("type", "password");
     await waitFor(() => {
-      expect(screen.getByRole("radio", { name: "gemini-3-flash-preview" })).toBeInTheDocument();
-      expect(screen.getByRole("radio", { name: "gemini-2.5-flash" })).toBeInTheDocument();
+      expect(screen.getByRole("radio", { name: "3 Flash" })).toBeInTheDocument();
+      expect(screen.getByRole("radio", { name: "3.1 Flash Lite" })).toBeInTheDocument();
     });
 
     await user.click(screen.getByRole("button", { name: /enable hydration reminders/i }));
@@ -133,6 +134,8 @@ describe("SculptHero and 4-step pastel OnboardingFlow", () => {
           startHour: 9,
           endHour: 21,
           sodiumAlertEnabled: true,
+          streakReminderEnabled: true,
+          streakReminderHour: 20,
         },
       },
       {

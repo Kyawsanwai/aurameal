@@ -27,6 +27,8 @@ import {
   computeReminderHours,
   HYDRATION_CHANNEL_ID,
   sendInstantAlert,
+  STREAK_REMINDER_ID,
+  syncStreakReminder,
   syncWaterReminders,
 } from "./notifications";
 
@@ -48,6 +50,8 @@ describe("hydration notifications engine", () => {
         startHour: 9,
         endHour: 21,
         sodiumAlertEnabled: true,
+        streakReminderEnabled: true,
+        streakReminderHour: 20,
       }),
     ).toEqual([9, 11, 13, 15, 17, 19, 21]);
 
@@ -58,6 +62,8 @@ describe("hydration notifications engine", () => {
         startHour: 8,
         endHour: 20,
         sodiumAlertEnabled: false,
+        streakReminderEnabled: true,
+        streakReminderHour: 20,
       }),
     ).toEqual([8, 11, 14, 17, 20]);
   });
@@ -70,6 +76,8 @@ describe("hydration notifications engine", () => {
         startHour: 9,
         endHour: 21,
         sodiumAlertEnabled: true,
+        streakReminderEnabled: true,
+        streakReminderHour: 20,
       },
       2800,
     );
@@ -86,6 +94,8 @@ describe("hydration notifications engine", () => {
         startHour: 9,
         endHour: 15,
         sodiumAlertEnabled: true,
+        streakReminderEnabled: true,
+        streakReminderHour: 20,
       },
       3000,
     );
@@ -117,6 +127,8 @@ describe("hydration notifications engine", () => {
         startHour: 9,
         endHour: 21,
         sodiumAlertEnabled: true,
+        streakReminderEnabled: true,
+        streakReminderHour: 20,
       },
       2500,
     );
@@ -133,6 +145,8 @@ describe("hydration notifications engine", () => {
         startHour: 9,
         endHour: 13,
         sodiumAlertEnabled: true,
+        streakReminderEnabled: true,
+        streakReminderHour: 20,
       },
       2500,
     );
@@ -147,5 +161,65 @@ describe("hydration notifications engine", () => {
     expect(res).toBe("sent_native");
     expect(mockCreateChannel).toHaveBeenCalledTimes(1);
     expect(mockSchedule).toHaveBeenCalledTimes(1);
+  });
+
+  it("schedules streak reminder tomorrow when loggedToday and repeating daily otherwise", async () => {
+    const disabled = await syncStreakReminder(
+      {
+        enabled: false,
+        intervalHours: 2,
+        startHour: 9,
+        endHour: 21,
+        sodiumAlertEnabled: true,
+        streakReminderEnabled: false,
+        streakReminderHour: 20,
+      },
+      { currentStreak: 3, bestStreak: 3, loggedToday: false, streakAtRisk: true },
+    );
+    expect(disabled).toEqual({ status: "disabled" });
+    expect(mockCancel).toHaveBeenCalledWith({ notifications: [{ id: STREAK_REMINDER_ID }] });
+
+    mockSchedule.mockClear();
+    const tomorrowRes = await syncStreakReminder(
+      {
+        enabled: false,
+        intervalHours: 2,
+        startHour: 9,
+        endHour: 21,
+        sodiumAlertEnabled: true,
+        streakReminderEnabled: true,
+        streakReminderHour: 21,
+      },
+      { currentStreak: 4, bestStreak: 4, loggedToday: true, streakAtRisk: false },
+    );
+    expect(tomorrowRes).toEqual({ status: "scheduled" });
+    const tomorrowPayload = (mockSchedule.mock.calls[0] as unknown as [
+      { notifications: Array<{ id: number; channelId: string; schedule: { at?: Date; repeats?: boolean; on?: { hour: number; minute: number } } }> },
+    ])[0];
+    expect(tomorrowPayload.notifications[0].id).toBe(STREAK_REMINDER_ID);
+    expect(tomorrowPayload.notifications[0].channelId).toBe(HYDRATION_CHANNEL_ID);
+    expect(tomorrowPayload.notifications[0].schedule.at).toBeInstanceOf(Date);
+    expect(tomorrowPayload.notifications[0].schedule.at?.getHours()).toBe(21);
+    expect(tomorrowPayload.notifications[0].schedule.repeats).toBeUndefined();
+
+    mockSchedule.mockClear();
+    const dailyRes = await syncStreakReminder(
+      {
+        enabled: false,
+        intervalHours: 2,
+        startHour: 9,
+        endHour: 21,
+        sodiumAlertEnabled: true,
+        streakReminderEnabled: true,
+        streakReminderHour: 19,
+      },
+      { currentStreak: 2, bestStreak: 2, loggedToday: false, streakAtRisk: true },
+    );
+    expect(dailyRes).toEqual({ status: "scheduled" });
+    const dailyPayload = (mockSchedule.mock.calls[0] as unknown as [
+      { notifications: Array<{ id: number; channelId: string; schedule: { repeats?: boolean; on?: { hour: number; minute: number } } }> },
+    ])[0];
+    expect(dailyPayload.notifications[0].schedule.on).toEqual({ hour: 19, minute: 0 });
+    expect(dailyPayload.notifications[0].schedule.repeats).toBe(true);
   });
 });

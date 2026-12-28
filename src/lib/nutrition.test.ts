@@ -8,6 +8,7 @@ import {
   computeMacroCalorieSplit,
   computeMealTotals,
   computeNaKRatio,
+  computeStreakFromActivity,
   computeWaterTotal,
   calculateRecommendedTargets,
   formatGram,
@@ -339,6 +340,8 @@ describe("nutrition math engine", () => {
         startHour: 20,
         endHour: 10,
         sodiumAlertEnabled: false,
+        streakReminderEnabled: false,
+        streakReminderHour: 28,
       }),
     ).toEqual({
       enabled: true,
@@ -346,6 +349,60 @@ describe("nutrition math engine", () => {
       startHour: 20,
       endHour: 21,
       sodiumAlertEnabled: false,
+      streakReminderEnabled: false,
+      streakReminderHour: 23,
+    });
+
+    expect(
+      clampWaterReminders({
+        enabled: false,
+        intervalHours: 2,
+        startHour: 9,
+        endHour: 21,
+        sodiumAlertEnabled: true,
+        streakReminderHour: 5,
+      }),
+    ).toEqual({
+      enabled: false,
+      intervalHours: 2,
+      startHour: 9,
+      endHour: 21,
+      sodiumAlertEnabled: true,
+      streakReminderEnabled: true,
+      streakReminderHour: 12,
+    });
+  });
+
+  it("computes current streak, best streak, loggedToday, and streakAtRisk", () => {
+    expect(computeStreakFromActivity([], 3)).toEqual({
+      currentStreak: 0,
+      bestStreak: 3,
+      loggedToday: false,
+      streakAtRisk: false,
+    });
+    expect(computeStreakFromActivity([true, true, true, false], 2)).toEqual({
+      currentStreak: 3,
+      bestStreak: 3,
+      loggedToday: true,
+      streakAtRisk: false,
+    });
+    expect(computeStreakFromActivity([false, true, true, false], 1)).toEqual({
+      currentStreak: 2,
+      bestStreak: 2,
+      loggedToday: false,
+      streakAtRisk: true,
+    });
+    expect(computeStreakFromActivity([false, false, true], 5)).toEqual({
+      currentStreak: 0,
+      bestStreak: 5,
+      loggedToday: false,
+      streakAtRisk: false,
+    });
+    expect(computeStreakFromActivity([true, false, true], 0)).toEqual({
+      currentStreak: 1,
+      bestStreak: 1,
+      loggedToday: true,
+      streakAtRisk: false,
     });
   });
 });

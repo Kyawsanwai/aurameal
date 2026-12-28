@@ -9,6 +9,7 @@ import {
   type DailyTargets,
   type LoggedMeal,
   type MacroTotals,
+  type StreakStats,
   type UserProfile,
   type WaterEntry,
   type WaterReminderSettings,
@@ -17,6 +18,7 @@ import {
   clampUserProfile,
   clampWaterReminders,
   computeDailyTotals,
+  computeStreakFromActivity,
   computeWaterTotal,
 } from "./nutrition";
 
@@ -146,17 +148,34 @@ function parseJsonObject(raw: string | null): Record<string, unknown> | null {
   }
 }
 
+export function getBundledApiKey(): string {
+  if (import.meta.env?.MODE === "test") return "";
+  const raw = import.meta.env?.VITE_DEFAULT_GEMINI_API_KEY;
+  return typeof raw === "string" ? raw.trim() : "";
+}
+
+function clampBestStreak(value: unknown): number {
+  const num = typeof value === "number" ? value : Number(value);
+  if (!Number.isFinite(num) || num < 0) return 0;
+  return Math.round(num);
+}
+
 export async function loadSettings(adapter: StorageAdapter = getDefaultAdapter()): Promise<AppSettings> {
   const obj = parseJsonObject(await adapter.get(SETTINGS_KEY));
   if (!obj) {
     return {
       ...DEFAULT_SETTINGS,
+      apiKey: getBundledApiKey(),
       userProfile: { ...DEFAULT_SETTINGS.userProfile },
       waterReminders: { ...DEFAULT_SETTINGS.waterReminders },
+      bestStreak: 0,
+      apiKeyCleared: false,
     };
   }
+  const apiKeyCleared = Boolean(obj.apiKeyCleared);
+  const savedKey = typeof obj.apiKey === "string" ? obj.apiKey.trim() : "";
   return {
-    apiKey: typeof obj.apiKey === "string" ? obj.apiKey : "",
+    apiKey: savedKey || (apiKeyCleared ? "" : getBundledApiKey()),
     model:
       typeof obj.model === "string" && obj.model.trim().length > 0
         ? obj.model.trim()
@@ -168,6 +187,8 @@ export async function loadSettings(adapter: StorageAdapter = getDefaultAdapter()
     waterReminders: clampWaterReminders(
       obj.waterReminders as Partial<WaterReminderSettings> | undefined,
     ),
+    bestStreak: clampBestStreak(obj.bestStreak),
+    apiKeyCleared,
   };
 }
 
@@ -183,6 +204,8 @@ export async function saveSettings(
     soundEnabled: settings.soundEnabled !== false,
     userProfile: clampUserProfile(settings.userProfile),
     waterReminders: clampWaterReminders(settings.waterReminders),
+    bestStreak: clampBestStreak(settings.bestStreak),
+    apiKeyCleared: Boolean(settings.apiKeyCleared),
   };
   await adapter.set(SETTINGS_KEY, JSON.stringify(normalized));
 }
@@ -346,6 +369,31 @@ export async function undoLastWaterEntry(
   const [removed, ...entries] = current;
   await adapter.set(getWaterKey(dateKey), JSON.stringify(entries));
   return { removed, entries };
+}
+
+export async function loadStreakStats(
+  previousBest = 0,
+  referenceDate: Date = new Date(),
+  adapter: StorageAdapter = getDefaultAdapter(),
+): Promise<StreakStats> {
+  const activeNewestFirst: boolean[] = [];
+  for (let offset = 0; offset < 60; offset++) {
+    const d = new Date(
+      referenceDate.getFullYear(),
+      referenceDate.getMonth(),
+      referenceDate.getDate() - offset,
+    );
+    const key = getLocalDateKey(d);
+    const [meals, water] = await Promise.all([
+      loadLogs(key, adapter),
+      loadWaterEntries(key, adapter),
+    ]);
+    const active = meals.length > 0 || computeWaterTotal(water) >= 250;
+    activeNewestFirst.push(active);
+    // Stop early once we know the current streak has ended
+    if (offset >= 1 && !active) break;
+  }
+  return computeStreakFromActivity(activeNewestFirst, previousBest);
 }
 
 export async function loadRecentDays(

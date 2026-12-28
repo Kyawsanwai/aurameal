@@ -1,6 +1,7 @@
 import {
   Bell,
   Calculator,
+  Flame,
   RotateCcw,
   Send,
   Trash2,
@@ -51,6 +52,7 @@ export interface SettingsDialogProps {
   onSaveSettings: (next: AppSettings) => void;
   onSaveTargets: (next: DailyTargets) => void;
   onSendTestAlert: () => void;
+  onSendTestStreakAlert?: () => void;
   onReplayOnboarding: () => void;
   onReplayTour: () => void;
 }
@@ -65,6 +67,7 @@ export function SettingsDialog({
   onSaveSettings,
   onSaveTargets,
   onSendTestAlert,
+  onSendTestStreakAlert,
   onReplayOnboarding,
   onReplayTour,
 }: SettingsDialogProps) {
@@ -100,9 +103,11 @@ export function SettingsDialog({
 
   const handleSave = () => {
     feedbackTap();
+    const trimmedKey = apiKey.trim();
     onSaveSettings({
       ...settings,
-      apiKey: apiKey.trim(),
+      apiKey: trimmedKey,
+      apiKeyCleared: trimmedKey.length === 0,
       model: model.trim() || DEFAULT_MODEL,
       soundEnabled,
       userProfile: clampUserProfile(draftProfile),
@@ -118,6 +123,7 @@ export function SettingsDialog({
     onSaveSettings({
       ...settings,
       apiKey: "",
+      apiKeyCleared: true,
     });
   };
 
@@ -185,7 +191,10 @@ export function SettingsDialog({
               value={presetValue}
               options={PRESET_MODELS.map((preset) => ({
                 value: preset,
-                label: preset,
+                label:
+                  preset === "gemini-3-flash-preview"
+                    ? "3 Flash"
+                    : "3.1 Flash Lite",
               }))}
               onChange={(next) => {
                 feedbackSelect();
@@ -268,18 +277,55 @@ export function SettingsDialog({
             </button>
           </div>
 
-          <Button
-            variant="secondary"
-            size="sm"
-            icon={<Send className="h-3.5 w-3.5" />}
-            onClick={() => {
-              feedbackTap();
-              onSendTestAlert();
-            }}
-            className="w-full"
-          >
-            Send Test Alert
-          </Button>
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-medium text-[#2B2320]">Streak reminder</span>
+            <button
+              type="button"
+              aria-pressed={draftReminders.streakReminderEnabled}
+              aria-label="Toggle streak reminder"
+              onClick={() => {
+                feedbackSelect();
+                setDraftReminders((p) => ({
+                  ...p,
+                  streakReminderEnabled: !p.streakReminderEnabled,
+                }));
+              }}
+              className={`ios-press rounded-full px-3 py-1 text-[11px] font-semibold transition-colors ${
+                draftReminders.streakReminderEnabled
+                  ? "bg-[#EE7A5A] text-white"
+                  : "border border-[#2B2320]/10 bg-[#F2EAE4] text-[#7D716B]"
+              }`}
+            >
+              {draftReminders.streakReminderEnabled ? "On" : "Off"}
+            </button>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2">
+            <Button
+              variant="secondary"
+              size="sm"
+              icon={<Send className="h-3.5 w-3.5" />}
+              onClick={() => {
+                feedbackTap();
+                onSendTestAlert();
+              }}
+              className="w-full"
+            >
+              Test Water Alert
+            </Button>
+            <Button
+              variant="secondary"
+              size="sm"
+              icon={<Flame className="h-3.5 w-3.5 text-[#EE7A5A]" />}
+              onClick={() => {
+                feedbackTap();
+                onSendTestStreakAlert?.();
+              }}
+              className="w-full"
+            >
+              Test Streak Alert
+            </Button>
+          </div>
         </section>
 
         <section className="flex items-center justify-between border-t border-[#2B2320]/8 pt-4">

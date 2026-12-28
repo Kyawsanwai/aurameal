@@ -153,10 +153,41 @@ describe("gemini vision client", () => {
     const headers = new Headers(init?.headers);
     expect(headers.get("x-goog-api-key")).toBe("AIza-secret-test");
     const body = JSON.parse(String(init?.body));
+    expect(body.contents[0].role).toBe("user");
     expect(body.generationConfig.responseMimeType).toBe("application/json");
     expect(body.generationConfig.temperature).toBe(0.2);
     expect(body.generationConfig.responseSchema).toEqual(RESPONSE_SCHEMA);
     expect(body.contents[0].parts[1].inlineData.data).toBe("abc123");
+  });
+
+  it("skips Gemini 3 thought parts when extracting meal JSON", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          candidates: [
+            {
+              content: {
+                parts: [
+                  { thought: true, text: "thinking about salmon..." },
+                  { text: JSON.stringify(validPayload), thoughtSignature: "sig123" },
+                ],
+              },
+            },
+          ],
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+
+    const result = await analyzeMealWithGemini({
+      apiKey: "AIza-secret-test",
+      model: "gemini-3-flash-preview",
+      imageBase64: "abc123",
+      contextTags: [],
+      note: "",
+    });
+
+    expect(result.mealName).toBe("Grilled Salmon Bowl");
   });
 
   it("fails fast without retry on 401/403 (invalid_key) and 404 (invalid_model)", async () => {

@@ -1,9 +1,10 @@
 import { Capacitor } from "@capacitor/core";
 import { LocalNotifications } from "@capacitor/local-notifications";
-import type { WaterReminderSettings } from "../types/nutrition";
+import type { StreakStats, WaterReminderSettings } from "../types/nutrition";
 import { clampWaterReminders } from "./nutrition";
 
 export const HYDRATION_CHANNEL_ID = "sculptscan-hydration";
+export const STREAK_REMINDER_ID = 1099;
 const REMINDER_ID_BASE = 1000;
 const REMINDER_SLOT_COUNT = 24;
 
@@ -103,6 +104,82 @@ export async function syncWaterReminders(
   });
 
   return { status: "scheduled", count: hours.length };
+}
+
+export async function syncStreakReminder(
+  config: WaterReminderSettings,
+  streak: StreakStats,
+): Promise<{ status: "scheduled" | "disabled" | "denied" | "web_fallback" }> {
+  const clean = clampWaterReminders(config);
+
+  if (!Capacitor.isNativePlatform()) {
+    return { status: clean.streakReminderEnabled ? "web_fallback" : "disabled" };
+  }
+
+  try {
+    await LocalNotifications.cancel({
+      notifications: [{ id: STREAK_REMINDER_ID }],
+    });
+  } catch {
+    // Ignore cancellation failures when slot is empty.
+  }
+
+  if (!clean.streakReminderEnabled) {
+    return { status: "disabled" };
+  }
+
+  const permission = await requestAlertPermission();
+  if (permission !== "granted") {
+    return { status: "denied" };
+  }
+
+  await ensureHydrationChannel();
+  const title =
+    streak.currentStreak > 0
+      ? streak.loggedToday
+        ? `Keep your ${streak.currentStreak}-day streak alive`
+        : `Save your ${streak.currentStreak}-day streak!`
+      : "Start a fresh SculptScan streak";
+  const body =
+    streak.currentStreak > 0
+      ? streak.loggedToday
+        ? `Scan a meal or drink 250 ml of water to hit day ${streak.currentStreak + 1}.`
+        : "Pipo misses you — log a meal or 250 ml of water before midnight."
+      : "Scan one meal or log 250 ml of water to ignite day 1.";
+
+  if (streak.loggedToday) {
+    const tomorrow = new Date();
+    tomorrow.setDate(tomorrow.getDate() + 1);
+    tomorrow.setHours(clean.streakReminderHour, 0, 0, 0);
+    await LocalNotifications.schedule({
+      notifications: [
+        {
+          id: STREAK_REMINDER_ID,
+          title,
+          body,
+          channelId: HYDRATION_CHANNEL_ID,
+          schedule: { at: tomorrow },
+        },
+      ],
+    });
+  } else {
+    await LocalNotifications.schedule({
+      notifications: [
+        {
+          id: STREAK_REMINDER_ID,
+          title,
+          body,
+          channelId: HYDRATION_CHANNEL_ID,
+          schedule: {
+            on: { hour: clean.streakReminderHour, minute: 0 },
+            repeats: true,
+          },
+        },
+      ],
+    });
+  }
+
+  return { status: "scheduled" };
 }
 
 export async function sendInstantAlert(

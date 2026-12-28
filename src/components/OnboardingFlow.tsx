@@ -602,7 +602,10 @@ export function OnboardingFlow({
                     value={presetValue}
                     options={PRESET_MODELS.map((preset) => ({
                       value: preset,
-                      label: preset,
+                      label:
+                        preset === "gemini-3-flash-preview"
+                          ? "3 Flash"
+                          : "3.1 Flash Lite",
                     }))}
                     onChange={(next) => {
                       feedbackSelect();

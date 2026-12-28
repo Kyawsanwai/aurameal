@@ -2,6 +2,7 @@ import {
   AlertCircle,
   Check,
   Droplets,
+  Flame,
   Settings,
   Trash2,
   Undo2,
@@ -41,7 +42,11 @@ import {
   registerAppResumeHandler,
   registerBackButtonHandler,
 } from "@/lib/native";
-import { sendInstantAlert, syncWaterReminders } from "@/lib/notifications";
+import {
+  sendInstantAlert,
+  syncStreakReminder,
+  syncWaterReminders,
+} from "@/lib/notifications";
 import {
   computeDailyTotals,
   computeMealTotals,
@@ -59,6 +64,7 @@ import {
   loadLogs,
   loadRecentDays,
   loadSettings,
+  loadStreakStats,
   loadTargets,
   loadWaterEntries,
   restoreMealLog,
@@ -76,6 +82,7 @@ import {
   type IngredientItem,
   type LoggedMeal,
   type MealAnalysis,
+  type StreakStats,
   type WaterEntry,
   type WaterReminderSettings,
 } from "@/types/nutrition";
@@ -101,6 +108,13 @@ export default function App() {
   const [waterEntries, setWaterEntries] = useState<WaterEntry[]>([]);
   const [historyDays, setHistoryDays] = useState<DayHistoryEntry[]>([]);
   const [selectedHistoryDate, setSelectedHistoryDate] = useState(() => getLocalDateKey());
+  const [streak, setStreak] = useState<StreakStats>({
+    currentStreak: 0,
+    bestStreak: 0,
+    loggedToday: false,
+    streakAtRisk: false,
+  });
+  const [streakCelebrateKey, setStreakCelebrateKey] = useState(0);
 
   const [onboardingStep, setOnboardingStep] = useState<OnboardingStep>(0);
   const [replayingOnboarding, setReplayingOnboarding] = useState(false);
@@ -142,7 +156,7 @@ export default function App() {
   const [showThinkingOrb, setShowThinkingOrb] = useState(false);
   const [showBorderBeam, setShowBorderBeam] = useState(false);
   const [islandBanner, setIslandBanner] = useState<{
-    view: "logged" | "error" | "water";
+    view: "logged" | "error" | "water" | "streak";
     text: string;
   } | null>(null);
 
@@ -159,6 +173,10 @@ export default function App() {
   const abortRef = useRef<AbortController | null>(null);
   const dateKeyRef = useRef(dateKey);
   dateKeyRef.current = dateKey;
+  const streakRef = useRef(streak);
+  streakRef.current = streak;
+  const settingsRef = useRef(settings);
+  settingsRef.current = settings;
   const ingredientUndoTimer = useRef<number | null>(null);
   const mealUndoTimer = useRef<number | null>(null);
   const islandBannerTimer = useRef<number | null>(null);
@@ -166,10 +184,60 @@ export default function App() {
   const showOnboarding = !settings.onboardingCompleted || replayingOnboarding;
   const anySheetOpen = scanSheet !== null || mealsSheetDateKey !== null || waterSheetOpen;
 
+  const flashIsland = useCallback(
+    (view: "logged" | "error" | "water" | "streak", text: string) => {
+      if (islandBannerTimer.current) window.clearTimeout(islandBannerTimer.current);
+      setIslandBanner({ view, text });
+      islandBannerTimer.current = window.setTimeout(() => {
+        setIslandBanner(null);
+      }, 3200);
+    },
+    [],
+  );
+
   const refreshHistory = useCallback(async () => {
     const recent = await loadRecentDays(7);
     setHistoryDays(recent);
   }, []);
+
+  const refreshStreak = useCallback(
+    async (opts: { overrideSettings?: AppSettings; celebrate?: boolean; suppressIsland?: boolean } = {}) => {
+      const activeSettings = opts.overrideSettings ?? settingsRef.current;
+      const prevStreak = streakRef.current;
+      const nextStreak = await loadStreakStats(
+        Math.max(activeSettings.bestStreak ?? 0, prevStreak.bestStreak),
+      );
+      streakRef.current = nextStreak;
+      setStreak(nextStreak);
+
+      if (nextStreak.bestStreak > (activeSettings.bestStreak ?? 0)) {
+        const updatedSettings: AppSettings = {
+          ...activeSettings,
+          bestStreak: nextStreak.bestStreak,
+        };
+        settingsRef.current = updatedSettings;
+        setSettings(updatedSettings);
+        void saveSettings(updatedSettings);
+      }
+
+      if (opts.celebrate && !prevStreak.loggedToday && nextStreak.loggedToday) {
+        setStreakCelebrateKey((k) => k + 1);
+        feedbackSuccess();
+        if (!opts.suppressIsland) {
+          flashIsland(
+            "streak",
+            nextStreak.currentStreak > 1
+              ? `${nextStreak.currentStreak}-day streak alive!`
+              : "Day 1 streak ignited!",
+          );
+        }
+      }
+
+      void syncStreakReminder(activeSettings.waterReminders, nextStreak);
+      return nextStreak;
+    },
+    [flashIsland],
+  );
 
   // Sync audio-haptic preference
   useEffect(() => {
@@ -190,11 +258,17 @@ export default function App() {
           loadRecentDays(7),
         ]);
       if (!mounted) return;
+      const loadedStreak = await loadStreakStats(loadedSettings.bestStreak ?? 0);
+      if (!mounted) return;
+      settingsRef.current = loadedSettings;
+      streakRef.current = loadedStreak;
       setSettings(loadedSettings);
       setTargets(loadedTargets);
       setMeals(loadedLogs);
       setWaterEntries(loadedWater);
       setHistoryDays(loadedHistory);
+      setStreak(loadedStreak);
+      void syncStreakReminder(loadedSettings.waterReminders, loadedStreak);
       if (loadedSettings.onboardingCompleted && !loadedSettings.tourCompleted) {
         setTourOpen(true);
       }
@@ -218,10 +292,14 @@ export default function App() {
           loadLogs(nextKey),
           loadWaterEntries(nextKey),
           loadRecentDays(7),
-        ]).then(([loadedMeals, loadedWater, loadedHistory]) => {
+          loadStreakStats(settingsRef.current.bestStreak ?? 0),
+        ]).then(([loadedMeals, loadedWater, loadedHistory, loadedStreak]) => {
           setMeals(loadedMeals);
           setWaterEntries(loadedWater);
           setHistoryDays(loadedHistory);
+          streakRef.current = loadedStreak;
+          setStreak(loadedStreak);
+          void syncStreakReminder(settingsRef.current.waterReminders, loadedStreak);
         });
       }
     }).then((fn) => {
@@ -257,19 +335,13 @@ export default function App() {
     };
   }, [stage]);
 
-  const flashIsland = useCallback((view: "logged" | "error" | "water", text: string) => {
-    if (islandBannerTimer.current) window.clearTimeout(islandBannerTimer.current);
-    setIslandBanner({ view, text });
-    islandBannerTimer.current = window.setTimeout(() => {
-      setIslandBanner(null);
-    }, 3200);
-  }, []);
-
   const handleSaveSettings = useCallback(
     (next: AppSettings) => {
+      settingsRef.current = next;
       setSettings(next);
       void saveSettings(next);
       void syncWaterReminders(next.waterReminders, targets.waterMl);
+      void syncStreakReminder(next.waterReminders, streakRef.current);
     },
     [targets.waterMl],
   );
@@ -297,8 +369,9 @@ export default function App() {
           `+${amountMl} ml · ${nextTotal.toLocaleString("en-US")} / ${targets.waterMl.toLocaleString("en-US")} ml`,
         );
       }
+      void refreshStreak({ celebrate: true });
     },
-    [flashIsland, refreshHistory, targets.waterMl, waterEntries],
+    [flashIsland, refreshHistory, refreshStreak, targets.waterMl, waterEntries],
   );
 
   const handleUndoWater = useCallback(async () => {
@@ -306,32 +379,42 @@ export default function App() {
     const { removed, entries } = await undoLastWaterEntry(activeKey);
     setWaterEntries(entries);
     void refreshHistory();
+    void refreshStreak();
     if (removed) {
       flashIsland("water", `Undid +${removed.amountMl} ml`);
     }
-  }, [flashIsland, refreshHistory]);
+  }, [flashIsland, refreshHistory, refreshStreak]);
 
   const handleUpdateWaterReminders = useCallback(
     async (nextReminders: WaterReminderSettings) => {
       const updatedSettings: AppSettings = { ...settings, waterReminders: nextReminders };
+      settingsRef.current = updatedSettings;
       setSettings(updatedSettings);
       await saveSettings(updatedSettings);
-      const result = await syncWaterReminders(nextReminders, targets.waterMl);
-      if (result.status === "scheduled") {
-        const msg = `${result.count} daily water alerts scheduled`;
+      const [result, streakResult] = await Promise.all([
+        syncWaterReminders(nextReminders, targets.waterMl),
+        syncStreakReminder(nextReminders, streakRef.current),
+      ]);
+      if (result.status === "scheduled" || streakResult.status === "scheduled") {
+        const msg =
+          result.status === "scheduled"
+            ? `${result.count} daily water alerts scheduled`
+            : "Daily streak reminder scheduled";
         setAlertStatusNote(msg);
-        flashIsland("water", msg);
-      } else if (result.status === "denied") {
+        flashIsland(result.status === "scheduled" ? "water" : "streak", msg);
+      } else if (result.status === "denied" || streakResult.status === "denied") {
         const msg = "Enable notifications in Android settings";
         setAlertStatusNote(msg);
         flashIsland("error", msg);
-      } else if (result.status === "web_fallback") {
-        const msg = `Alerts saved (${result.count}/day on Android APK)`;
+      } else if (result.status === "web_fallback" || streakResult.status === "web_fallback") {
+        const msg = nextReminders.enabled
+          ? `Alerts saved (${result.count}/day + streak on APK)`
+          : "Streak reminder saved for Android APK";
         setAlertStatusNote(msg);
         flashIsland("water", "Reminders saved for Android");
       } else {
-        setAlertStatusNote("Reminders turned off");
-        flashIsland("water", "Water alerts off");
+        setAlertStatusNote("All reminders turned off");
+        flashIsland("water", "Reminders off");
       }
     },
     [flashIsland, settings, targets.waterMl],
@@ -343,7 +426,7 @@ export default function App() {
       "Time for 250 ml of water to keep bloat low.",
     );
     if (outcome === "sent_native") {
-      setAlertStatusNote("Test notification sent to Android tray");
+      setAlertStatusNote("Test water notification sent to Android tray");
       flashIsland("water", "Test alert sent");
     } else if (outcome === "sent_web") {
       setAlertStatusNote("Browser test notification sent");
@@ -354,8 +437,29 @@ export default function App() {
     }
   }, [flashIsland]);
 
+  const handleSendTestStreakAlert = useCallback(async () => {
+    const current = streakRef.current.currentStreak;
+    const title = current > 0 ? `Save your ${current}-day streak!` : "Start your SculptScan streak!";
+    const body =
+      current > 0
+        ? "Pipo misses you — log a meal or 250 ml of water before midnight."
+        : "Scan a meal or drink 250 ml of water to ignite day 1.";
+    const outcome = await sendInstantAlert(title, body);
+    if (outcome === "sent_native") {
+      setAlertStatusNote("Test streak alert sent to Android tray");
+      flashIsland("streak", "Test streak alert sent");
+    } else if (outcome === "sent_web") {
+      setAlertStatusNote("Browser streak test alert sent");
+      flashIsland("streak", "Test streak alert sent");
+    } else {
+      setAlertStatusNote("Shown in-app (native alerts fire on Android APK)");
+      flashIsland("streak", title);
+    }
+  }, [flashIsland]);
+
   const handleOnboardingComplete = useCallback(
     (nextSettings: AppSettings, nextTargets: DailyTargets) => {
+      settingsRef.current = nextSettings;
       setSettings(nextSettings);
       setTargets(nextTargets);
       setReplayingOnboarding(false);
@@ -366,6 +470,7 @@ export default function App() {
       if (nextSettings.waterReminders.enabled) {
         void syncWaterReminders(nextSettings.waterReminders, nextTargets.waterMl);
       }
+      void syncStreakReminder(nextSettings.waterReminders, streakRef.current);
       if (!nextSettings.tourCompleted) {
         setTourOpen(true);
       }
@@ -514,11 +619,12 @@ export default function App() {
 
     const nextSodium = computeDailyTotals(next).sodium;
     const nextSodiumStatus = getSodiumStatus(nextSodium, targets.sodium);
-    if (
+    const highSodiumTriggered =
       settings.waterReminders.sodiumAlertEnabled &&
       nextSodiumStatus !== "ok" &&
-      prevSodiumStatus !== nextSodiumStatus
-    ) {
+      prevSodiumStatus !== nextSodiumStatus;
+
+    if (highSodiumTriggered) {
       void sendInstantAlert(
         "De-Bloat Hydration Alert",
         `Sodium reached ${Math.round(nextSodium)} mg today — drink 500 ml of water.`,
@@ -528,6 +634,7 @@ export default function App() {
       flashIsland("logged", `Logged ${meal.mealName}`);
     }
 
+    void refreshStreak({ celebrate: true, suppressIsland: highSodiumTriggered });
     handleRescan();
   }, [
     adjusted,
@@ -541,6 +648,7 @@ export default function App() {
     photo,
     portion,
     refreshHistory,
+    refreshStreak,
     settings.waterReminders.sodiumAlertEnabled,
     targets.sodium,
     usedRawFallback,
@@ -558,11 +666,12 @@ export default function App() {
       const next = await deleteMealLog(targetDateKey, mealId);
       if (targetDateKey === dateKeyRef.current) setMeals(next);
       await refreshHistory();
+      void refreshStreak();
       if (mealUndoTimer.current) window.clearTimeout(mealUndoTimer.current);
       setDeletedMealUndo({ dateKey: targetDateKey, meal: removed, index });
       mealUndoTimer.current = window.setTimeout(() => setDeletedMealUndo(null), 5000);
     },
-    [historyDays, meals, refreshHistory],
+    [historyDays, meals, refreshHistory, refreshStreak],
   );
 
   const handleUndoDeleteMeal = useCallback(async () => {
@@ -575,8 +684,9 @@ export default function App() {
     );
     if (deletedMealUndo.dateKey === dateKeyRef.current) setMeals(next);
     await refreshHistory();
+    void refreshStreak();
     setDeletedMealUndo(null);
-  }, [deletedMealUndo, refreshHistory]);
+  }, [deletedMealUndo, refreshHistory, refreshStreak]);
 
   // Android hardware Back button priority stack
   useEffect(() => {
@@ -676,7 +786,9 @@ export default function App() {
           ? "error"
           : islandBanner?.view === "water"
             ? "water"
-            : null;
+            : islandBanner?.view === "streak"
+              ? "streak"
+              : null;
 
   const activeMealsSheetDay = mealsSheetDateKey
     ? historyDays.find((d) => d.dateKey === mealsSheetDateKey)
@@ -898,6 +1010,12 @@ export default function App() {
                   <span className="max-w-[220px] truncate">{islandBanner?.text}</span>
                 </div>
               </DynamicIslandView>
+              <DynamicIslandView id="streak" className="px-4 py-2">
+                <div className="flex items-center gap-2 text-xs font-medium text-[#FFC278]">
+                  <Flame className="h-3.5 w-3.5 shrink-0 text-[#F58634]" />
+                  <span className="max-w-[220px] truncate">{islandBanner?.text}</span>
+                </div>
+              </DynamicIslandView>
               <DynamicIslandView id="error" className="px-4 py-2">
                 <div className="flex items-center gap-2 text-xs font-medium text-[#F59A9A]">
                   <AlertCircle className="h-3.5 w-3.5 shrink-0" />
@@ -964,6 +1082,8 @@ export default function App() {
                   todaySodium={dailyTotals.sodium}
                   todayWaterMl={todayWaterMl}
                   targets={targets}
+                  streak={streak}
+                  streakCelebrateKey={streakCelebrateKey}
                   lightboxOpen={lightboxOpen}
                   onLightboxChange={setLightboxOpen}
                   activeSheet={scanSheet}
@@ -1015,6 +1135,7 @@ export default function App() {
                   meals={meals}
                   waterMl={todayWaterMl}
                   targets={targets}
+                  streak={streak}
                   onAddWater={(ml) => void handleAddWater(ml)}
                   onOpenWaterSheet={() => setWaterSheetOpen(true)}
                   onOpenMealsSheet={() => setMealsSheetDateKey(dateKey)}
@@ -1069,10 +1190,12 @@ export default function App() {
         entries={waterEntries}
         waterTargetMl={targets.waterMl}
         reminders={settings.waterReminders}
+        streak={streak}
         onAddWater={(ml) => void handleAddWater(ml)}
         onUndoWater={() => void handleUndoWater()}
         onUpdateReminders={(next) => void handleUpdateWaterReminders(next)}
         onSendTestAlert={() => void handleSendTestAlert()}
+        onSendTestStreakAlert={() => void handleSendTestStreakAlert()}
         alertStatusNote={alertStatusNote}
       />
 
@@ -1161,6 +1284,7 @@ export default function App() {
         onSaveSettings={handleSaveSettings}
         onSaveTargets={handleSaveTargets}
         onSendTestAlert={() => void handleSendTestAlert()}
+        onSendTestStreakAlert={() => void handleSendTestStreakAlert()}
         onReplayOnboarding={() => {
           setOnboardingStep(0);
           setReplayingOnboarding(true);

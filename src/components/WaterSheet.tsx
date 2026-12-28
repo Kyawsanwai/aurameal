@@ -1,4 +1,4 @@
-import { Bell, BellOff, Droplets, RotateCcw, Send } from "lucide-react";
+import { Bell, BellOff, Droplets, Flame, RotateCcw, Send } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
 import { Button } from "@/components/ui/button";
 import { NumberTicker } from "@/components/ui/number-ticker";
@@ -7,6 +7,7 @@ import { feedbackSelect, feedbackTap } from "@/lib/feedback";
 import { computeReminderHours } from "@/lib/notifications";
 import { clampWaterReminders, computeWaterTotal } from "@/lib/nutrition";
 import type {
+  StreakStats,
   WaterEntry,
   WaterReminderInterval,
   WaterReminderSettings,
@@ -19,10 +20,12 @@ export interface WaterSheetProps {
   entries: WaterEntry[];
   waterTargetMl: number;
   reminders: WaterReminderSettings;
+  streak?: StreakStats;
   onAddWater: (amountMl: number) => void;
   onUndoWater: () => void;
   onUpdateReminders: (next: WaterReminderSettings) => void;
   onSendTestAlert: () => void;
+  onSendTestStreakAlert?: () => void;
   alertStatusNote: string | null;
 }
 
@@ -38,10 +41,12 @@ export function WaterSheet({
   entries,
   waterTargetMl,
   reminders,
+  streak,
   onAddWater,
   onUndoWater,
   onUpdateReminders,
   onSendTestAlert,
+  onSendTestStreakAlert,
   alertStatusNote,
 }: WaterSheetProps) {
   const reduce = useReducedMotion() ?? false;
@@ -60,7 +65,7 @@ export function WaterSheet({
       open={open}
       onOpenChange={onOpenChange}
       title="Hydration & Alerts"
-      subtitle="Daily water log & de-bloat reminders"
+      subtitle="Water log, streak & reminders"
       headerAction={
         entries.length > 0 ? (
           <button
@@ -284,18 +289,106 @@ export function WaterSheet({
             </button>
           </div>
 
-          <Button
-            variant="secondary"
-            size="md"
-            icon={<Send className="h-3.5 w-3.5" />}
-            onClick={() => {
-              feedbackTap();
-              onSendTestAlert();
-            }}
-            className="ios-press w-full rounded-full"
-          >
-            Send Test Alert
-          </Button>
+          {/* Streak Reminder Controls */}
+          <div className="space-y-2 border-t border-[#2B2320]/8 pt-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex min-w-0 items-center gap-2">
+                <Flame
+                  className={`h-4 w-4 shrink-0 ${
+                    reminders.streakReminderEnabled ? "text-[#EE7A5A]" : "text-[#7D716B]"
+                  }`}
+                />
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold text-[#2B2320]">Streak reminder</p>
+                  <p className="truncate text-[11px] text-[#7D716B] tabular-nums">
+                    {streak && streak.currentStreak > 0
+                      ? streak.streakAtRisk
+                        ? `Save ${streak.currentStreak}d · Best ${streak.bestStreak}d`
+                        : `${streak.currentStreak}d active · Best ${streak.bestStreak}d`
+                      : `Daily nudge at ${formatHour(reminders.streakReminderHour)}`}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                aria-pressed={reminders.streakReminderEnabled}
+                aria-label="Toggle streak reminder"
+                onClick={() => {
+                  feedbackSelect();
+                  patchReminders({
+                    streakReminderEnabled: !reminders.streakReminderEnabled,
+                  });
+                }}
+                className={`ios-press shrink-0 rounded-full px-3 py-1 text-[11px] font-semibold transition-colors ${
+                  reminders.streakReminderEnabled
+                    ? "bg-[#EE7A5A] text-white"
+                    : "border border-[#2B2320]/10 bg-[#F2EAE4] text-[#7D716B]"
+                }`}
+              >
+                {reminders.streakReminderEnabled ? "On" : "Off"}
+              </button>
+            </div>
+
+            <div className="flex items-center justify-between gap-2 rounded-xl border border-[#2B2320]/8 bg-[#FAF4EE] px-2.5 py-2 text-[11px]">
+              <span className="text-[#7D716B]">Reminder time</span>
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  aria-label="Earlier streak hour"
+                  onClick={() =>
+                    patchReminders({
+                      streakReminderHour: Math.max(12, reminders.streakReminderHour - 1),
+                    })
+                  }
+                  className="ios-press h-6 w-6 rounded-md bg-white text-[#2B2320] shadow-xs"
+                >
+                  −
+                </button>
+                <span className="w-11 text-center font-semibold text-[#2B2320] tabular-nums">
+                  {formatHour(reminders.streakReminderHour)}
+                </span>
+                <button
+                  type="button"
+                  aria-label="Later streak hour"
+                  onClick={() =>
+                    patchReminders({
+                      streakReminderHour: Math.min(23, reminders.streakReminderHour + 1),
+                    })
+                  }
+                  className="ios-press h-6 w-6 rounded-md bg-white text-[#2B2320] shadow-xs"
+                >
+                  +
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2">
+            <Button
+              variant="secondary"
+              size="sm"
+              icon={<Send className="h-3.5 w-3.5" />}
+              onClick={() => {
+                feedbackTap();
+                onSendTestAlert();
+              }}
+              className="ios-press w-full rounded-full"
+            >
+              Test Water Alert
+            </Button>
+            <Button
+              variant="secondary"
+              size="sm"
+              icon={<Flame className="h-3.5 w-3.5 text-[#EE7A5A]" />}
+              onClick={() => {
+                feedbackTap();
+                onSendTestStreakAlert?.();
+              }}
+              className="ios-press w-full rounded-full"
+            >
+              Test Streak Alert
+            </Button>
+          </div>
           {alertStatusNote && (
             <p role="status" className="text-center text-[11px] text-[#7D716B]">
               {alertStatusNote}
