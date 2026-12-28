@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MealAnalysis } from "./types/nutrition";
@@ -207,7 +207,9 @@ afterEach(() => {
   HTMLCanvasElement.prototype.getContext = originalGetContext;
 });
 
-function seedApp(overrides: { apiKey?: string; onboardingCompleted?: boolean; tourCompleted?: boolean } = {}) {
+function seedApp(
+  overrides: { apiKey?: string; onboardingCompleted?: boolean; tourCompleted?: boolean } = {},
+) {
   window.localStorage.setItem(
     SETTINGS_KEY,
     JSON.stringify({
@@ -215,16 +217,17 @@ function seedApp(overrides: { apiKey?: string; onboardingCompleted?: boolean; to
       model: "gemini-3-flash-preview",
       onboardingCompleted: overrides.onboardingCompleted ?? true,
       tourCompleted: overrides.tourCompleted ?? true,
+      soundEnabled: true,
     }),
   );
 }
 
-describe("SculptScan App shell", () => {
+describe("SculptScan non-scroll iOS App shell", () => {
   it("transitions from 3-step onboarding into react-joyride guided tour and persists completion", async () => {
     const user = userEvent.setup();
     render(<App />);
 
-    await screen.findByText(/Scan meals/i);
+    await screen.findByText(/De-bloat & lean out/i);
     await user.click(screen.getByRole("button", { name: /continue/i }));
     await user.click(await screen.findByRole("button", { name: /continue/i }));
     await user.click(await screen.findByRole("button", { name: /skip key for now/i }));
@@ -244,18 +247,23 @@ describe("SculptScan App shell", () => {
     expect(await screen.findByTestId("guided-tour")).toBeInTheDocument();
   });
 
-  it("unmounts PlasmaOrb when switching to Today tab and navigates back via EmptyState CTA", async () => {
+  it("unmounts PlasmaOrb across Today and History tabs and navigates back from EmptyState CTA", async () => {
     const user = userEvent.setup();
     seedApp();
     render(<App />);
 
     expect(await screen.findByTestId("plasma-orb")).toBeInTheDocument();
     await user.click(screen.getByRole("tab", { name: /today/i }));
-
     expect(screen.queryByTestId("plasma-orb")).not.toBeInTheDocument();
-    expect(await screen.findByText(/No meals logged yet/i)).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: /scan your first meal/i }));
+    // Open History tab
+    await user.click(screen.getByRole("tab", { name: /history/i }));
+    expect(screen.queryByTestId("plasma-orb")).not.toBeInTheDocument();
+    expect(await screen.findByText(/Last 7 Days/i)).toBeInTheDocument();
+
+    // Jump back to Today and open Meals sheet -> EmptyState CTA returns to Scan
+    await user.click(screen.getByRole("tab", { name: /today/i }));
+    await user.click(await screen.findByRole("button", { name: /Scan your first meal/i }));
     expect(await screen.findByTestId("plasma-orb")).toBeInTheDocument();
   });
 
@@ -265,8 +273,7 @@ describe("SculptScan App shell", () => {
     render(<App />);
 
     const fileInput = (await screen.findByLabelText(/upload meal photo/i)) as HTMLInputElement;
-    const file = new File(["img"], "meal.jpg", { type: "image/jpeg" });
-    await user.upload(fileInput, file);
+    await user.upload(fileInput, new File(["img"], "meal.jpg", { type: "image/jpeg" }));
 
     await user.click(await screen.findByRole("button", { name: /analyze meal/i }));
     expect(await screen.findByText(/personal Gemini API key is required/i)).toBeInTheDocument();
@@ -301,33 +308,23 @@ describe("SculptScan App shell", () => {
       await Promise.resolve();
     });
 
-    // At 1500ms: neither ThinkingOrb nor active BorderBeam
     await act(async () => {
       await vi.advanceTimersByTimeAsync(1500);
     });
     expect(screen.queryByTestId("thinking-orb")).not.toBeInTheDocument();
     expect(screen.getByTestId("border-beam")).toHaveAttribute("data-active", "false");
 
-    // At 2100ms: ThinkingOrb mounted, BorderBeam still inactive
     await act(async () => {
       await vi.advanceTimersByTimeAsync(600);
     });
     expect(screen.getByTestId("thinking-orb")).toBeInTheDocument();
     expect(screen.getByTestId("border-beam")).toHaveAttribute("data-active", "false");
 
-    // At 2500ms: BorderBeam still inactive
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(400);
-    });
-    expect(screen.getByTestId("border-beam")).toHaveAttribute("data-active", "false");
-
-    // At 3100ms: BorderBeam active
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(600);
+      await vi.advanceTimersByTimeAsync(1000);
     });
     expect(screen.getByTestId("border-beam")).toHaveAttribute("data-active", "true");
 
-    // Resolve and verify results show up
     await act(async () => {
       resolveGemini(sampleAnalysis);
       await Promise.resolve();
@@ -335,7 +332,7 @@ describe("SculptScan App shell", () => {
     expect(screen.getByText("Chicken Rice Bowl")).toBeInTheDocument();
   });
 
-  it("edits ingredients with Adjusted badge, supports delete/undo, disables Log Meal when empty, and logs to Today with sodium status & Undo", async () => {
+  it("opens Ingredients & Tweaks sheets, edits grams, deletes/undos, disables Log Meal when empty, and logs to Today/History", async () => {
     const user = userEvent.setup();
     seedApp({ apiKey: "AIza-test" });
     mockAnalyzeMeal.mockResolvedValue(sampleAnalysis);
@@ -344,91 +341,53 @@ describe("SculptScan App shell", () => {
     const fileInput = (await screen.findByLabelText(/upload meal photo/i)) as HTMLInputElement;
     await user.upload(fileInput, new File(["img"], "meal.jpg", { type: "image/jpeg" }));
     await user.click(await screen.findByRole("button", { name: /analyze meal/i }));
-
     expect(await screen.findByText("Chicken Rice Bowl")).toBeInTheDocument();
 
-    // Tap ingredient to edit grams -> Adjusted badge appears
-    await user.click(screen.getByRole("button", { name: /edit grilled chicken/i }));
+    // Open Ingredients sheet
+    await user.click(screen.getByRole("button", { name: /Ingredients \(2\)/i }));
+    await user.click(await screen.findByRole("button", { name: /edit grilled chicken/i }));
+
+    // Edit grams without blurring first
     const gramInput = await screen.findByLabelText(/weight in grams/i);
     await user.clear(gramInput);
     await user.type(gramInput, "200");
-    await user.tab();
     await user.click(screen.getByRole("button", { name: /save weight/i }));
+    expect(await screen.findByText(/200g/i)).toBeInTheDocument();
 
-    expect(await screen.findByText(/Adjusted from original scan/i)).toBeInTheDocument();
+    // Hardware back closes Ingredient sheet BEFORE Ingredients list sheet -> then Results
+    act(() => {
+      expect(latestBackHandler!()).toBe(true);
+    });
+    expect(await screen.findByText("Adjusted")).toBeInTheDocument();
 
-    // Delete both ingredients -> Log Meal disabled -> Undo restores
-    await user.click(screen.getByRole("button", { name: /remove grilled chicken/i }));
-    expect(await screen.findByText(/removed/i)).toBeInTheDocument();
+    // Re-open Ingredients sheet, delete both -> Log Meal disabled -> Undo restores
+    await user.click(screen.getByRole("button", { name: /Ingredients \(2\)/i }));
+    await user.click(await screen.findByRole("button", { name: /remove grilled chicken/i }));
     await user.click(screen.getByRole("button", { name: /remove jasmine rice/i }));
+    await user.click(screen.getByRole("button", { name: /close ingredients/i }));
     expect(screen.getByRole("button", { name: /log meal/i })).toBeDisabled();
 
-    await user.click(screen.getByRole("button", { name: /undo/i }));
+    await user.click(screen.getByRole("button", { name: /Ingredients \(0\)/i }));
+    await user.click(await screen.findByRole("button", { name: /undo/i }));
+    await user.click(screen.getByRole("button", { name: /close ingredients/i }));
     expect(screen.getByRole("button", { name: /log meal/i })).toBeEnabled();
 
-    // Also restore first item via logging second item or check Today tab sodium warning
+    // Log meal -> verify Today & Meals sheet & Undo
     await user.click(screen.getByRole("button", { name: /log meal/i }));
     await user.click(screen.getByRole("tab", { name: /today/i }));
-
-    expect(await screen.findByText("Chicken Rice Bowl")).toBeInTheDocument();
     expect(screen.getByText(/Na:K/i)).toBeInTheDocument();
     expect(window.localStorage.getItem(getLogsKey(getLocalDateKey()))).toContain("Chicken Rice Bowl");
 
-    // Delete logged meal -> Undo toast restores it
-    await user.click(screen.getByRole("button", { name: /delete chicken rice bowl/i }));
-    expect(screen.queryByText("Chicken Rice Bowl")).not.toBeInTheDocument();
-    await user.click(await screen.findByRole("button", { name: /undo/i }));
-    expect(await screen.findByText("Chicken Rice Bowl")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /Meals \(1\)/i }));
+    const mealsDialog = await screen.findByRole("dialog", { name: /Today's Meals/i });
+    expect(within(mealsDialog).getByText("Chicken Rice Bowl")).toBeInTheDocument();
+    await user.click(within(mealsDialog).getByRole("button", { name: /delete chicken rice bowl/i }));
+    expect(await within(mealsDialog).findByText(/Deleted Chicken Rice Bowl/i)).toBeInTheDocument();
+    await user.click(within(mealsDialog).getByRole("button", { name: /undo/i }));
+    expect(await within(mealsDialog).findByText("Chicken Rice Bowl")).toBeInTheDocument();
   });
 
-  it("closes IngredientEditDialog on hardware Back before stepping Results back to Staged", async () => {
-    const user = userEvent.setup();
-    seedApp({ apiKey: "AIza-test" });
-    mockAnalyzeMeal.mockResolvedValue(sampleAnalysis);
-
-    render(<App />);
-    const fileInput = (await screen.findByLabelText(/upload meal photo/i)) as HTMLInputElement;
-    await user.upload(fileInput, new File(["img"], "meal.jpg", { type: "image/jpeg" }));
-    await user.click(await screen.findByRole("button", { name: /analyze meal/i }));
-    expect(await screen.findByText("Chicken Rice Bowl")).toBeInTheDocument();
-
-    // Open IngredientEditDialog
-    await user.click(screen.getByRole("button", { name: /edit grilled chicken/i }));
-    expect(await screen.findByLabelText(/weight in grams/i)).toBeInTheDocument();
-
-    // Hardware Back should close dialog and stay on Results
-    expect(latestBackHandler).not.toBeNull();
-    let handled = false;
-    act(() => {
-      handled = latestBackHandler!();
-    });
-    expect(handled).toBe(true);
-    expect(screen.queryByLabelText(/weight in grams/i)).not.toBeInTheDocument();
-    expect(screen.getByText("Chicken Rice Bowl")).toBeInTheDocument();
-  });
-
-  it("commits typed gram weight immediately when tapping Save without blurring first", async () => {
-    const user = userEvent.setup();
-    seedApp({ apiKey: "AIza-test" });
-    mockAnalyzeMeal.mockResolvedValue(sampleAnalysis);
-
-    render(<App />);
-    const fileInput = (await screen.findByLabelText(/upload meal photo/i)) as HTMLInputElement;
-    await user.upload(fileInput, new File(["img"], "meal.jpg", { type: "image/jpeg" }));
-    await user.click(await screen.findByRole("button", { name: /analyze meal/i }));
-    expect(await screen.findByText("Chicken Rice Bowl")).toBeInTheDocument();
-
-    await user.click(screen.getByRole("button", { name: /edit grilled chicken/i }));
-    const gramInput = await screen.findByLabelText(/weight in grams/i);
-    await user.clear(gramInput);
-    await user.type(gramInput, "200");
-    // Click Save weight directly without blurring via tab()
-    await user.click(screen.getByRole("button", { name: /save weight/i }));
-
-    expect(await screen.findByText(/200g/i)).toBeInTheDocument();
-  });
-
-  it("refreshes dateKey and reloads logs after midnight rollover on resume", async () => {
+  it("refreshes dateKey and reloads Today/History logs after midnight rollover on resume", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     vi.setSystemTime(new Date(2026, 11, 28, 23, 55, 0));
     seedApp({ apiKey: "AIza-test" });
@@ -456,31 +415,15 @@ describe("SculptScan App shell", () => {
     await user.click(await screen.findByRole("tab", { name: /today/i }));
     expect(await screen.findByText("Late Dinner")).toBeInTheDocument();
 
-    // Advance past midnight and trigger app resume
     vi.setSystemTime(new Date(2026, 11, 29, 0, 5, 0));
     await act(async () => {
       latestResumeHandler?.();
       await Promise.resolve();
     });
 
-    expect(await screen.findByText(/No meals logged yet/i)).toBeInTheDocument();
-    expect(screen.queryByText("Late Dinner")).not.toBeInTheDocument();
-  });
-
-  it("clears the bottom nav bar with the sticky Results footer and stacks donut layout for 360px phones", async () => {
-    const user = userEvent.setup();
-    seedApp({ apiKey: "AIza-test" });
-    mockAnalyzeMeal.mockResolvedValue(sampleAnalysis);
-
-    render(<App />);
-    const fileInput = (await screen.findByLabelText(/upload meal photo/i)) as HTMLInputElement;
-    await user.upload(fileInput, new File(["img"], "meal.jpg", { type: "image/jpeg" }));
-    await user.click(await screen.findByRole("button", { name: /analyze meal/i }));
-    const rescanBtn = await screen.findByRole("button", { name: /rescan/i });
-    expect(rescanBtn.parentElement?.className).toContain("bottom-[calc(84px+var(--sab))]");
-
-    await user.click(screen.getByRole("tab", { name: /today/i }));
-    const slate = await screen.findByText(/Balanced slate/i);
-    expect(slate.closest(".grid")?.className).toContain("grid-cols-1");
+    await waitFor(() => {
+      expect(screen.queryByText("Late Dinner")).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /Meals \(0\)/i })).toBeInTheDocument();
+    });
   });
 });

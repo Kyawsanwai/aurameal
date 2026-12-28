@@ -3,7 +3,10 @@ import { BorderBeam } from "border-beam";
 import {
   AlertTriangle,
   Camera,
+  ChevronRight,
   ImagePlus,
+  List,
+  Maximize2,
   Pencil,
   RotateCcw,
   Sparkles,
@@ -11,6 +14,7 @@ import {
   Undo2,
   X,
 } from "lucide-react";
+import { motion, useReducedMotion } from "motion/react";
 import { useMemo, useRef, type ChangeEvent } from "react";
 import {
   MorphingLightbox,
@@ -22,18 +26,17 @@ import {
 } from "@/components/motion/swipeable-list";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
 import { NumberTicker } from "@/components/ui/number-ticker";
 import { TextField } from "@/components/ui/text-field";
 import { TipsPanel, type Tip } from "@/components/ui/tips-panel";
 import { ToggleGroup } from "@/components/ui/toggle-group";
+import { feedbackSelect, feedbackTap } from "@/lib/feedback";
 import {
   captureMealPhoto,
   PhotoCaptureError,
   processImageFile,
   type ProcessedPhoto,
 } from "@/lib/image";
-import { hapticImpactLight, hapticSelection } from "@/lib/native";
 import {
   computeMealTotals,
   formatGram,
@@ -48,9 +51,11 @@ import {
   type MealAnalysis,
 } from "@/types/nutrition";
 import { IngredientEditDialog } from "./IngredientEditDialog";
+import { IosSheet } from "./IosSheet";
 import { OrbHero } from "./OrbHero";
 
 export type ScanStage = "ready" | "staged" | "analyzing" | "results";
+export type ScanSheetType = "ingredients" | "tweaks" | null;
 
 export interface ScanTabProps {
   stage: ScanStage;
@@ -65,10 +70,13 @@ export interface ScanTabProps {
   retryStatus: string | null;
   showBorderBeam: boolean;
   captureError: string | null;
+  todayCalories: number;
   todaySodium: number;
   targets: DailyTargets;
   lightboxOpen: boolean;
   onLightboxChange: (open: boolean) => void;
+  activeSheet: ScanSheetType;
+  onActiveSheetChange: (sheet: ScanSheetType) => void;
   onPhotoSelected: (photo: ProcessedPhoto) => void;
   onCaptureError: (message: string | null) => void;
   onDiscardPhoto: () => void;
@@ -102,10 +110,13 @@ export function ScanTab({
   retryStatus,
   showBorderBeam,
   captureError,
+  todayCalories,
   todaySodium,
   targets,
   lightboxOpen,
   onLightboxChange,
+  activeSheet,
+  onActiveSheetChange,
   onPhotoSelected,
   onCaptureError,
   onDiscardPhoto,
@@ -123,6 +134,7 @@ export function ScanTab({
   onRescan,
   onLogMeal,
 }: ScanTabProps) {
+  const reduce = useReducedMotion();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const cameraInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -134,6 +146,8 @@ export function ScanTab({
   const projectedSodiumStatus = mealTotals
     ? getSodiumStatus(todaySodium + mealTotals.sodium, targets.sodium)
     : "ok";
+  const currentSodiumStatus = getSodiumStatus(todaySodium, targets.sodium);
+  const kcalRemaining = Math.max(0, Math.round(targets.calories - todayCalories));
 
   const canLogMeal =
     analysis !== null && (items.length > 0 || usedRawFallback) && mealTotals !== null;
@@ -152,6 +166,7 @@ export function ScanTab({
     : [];
 
   const handleCapture = async (source: "camera" | "gallery") => {
+    feedbackTap();
     onCaptureError(null);
     if (!Capacitor.isNativePlatform()) {
       if (source === "camera") cameraInputRef.current?.click();
@@ -192,7 +207,7 @@ export function ScanTab({
         icon: <Trash2 className="h-4 w-4" />,
         tone: "danger",
         onClick: () => {
-          void hapticImpactLight();
+          feedbackTap();
           onRemoveIngredient(item.id);
         },
       },
@@ -202,32 +217,35 @@ export function ScanTab({
         <button
           type="button"
           aria-label={`Edit ${item.name}`}
-          onClick={() => onEditingItemChange(item)}
+          onClick={() => {
+            feedbackTap();
+            onEditingItemChange(item);
+          }}
           className="flex min-w-0 flex-1 items-center justify-between gap-2 text-left"
         >
           <div className="min-w-0">
-            <p className="truncate text-sm font-medium text-[#F4F5F7]">{item.name}</p>
-            <p className="mt-0.5 text-xs text-[#8F96A8] tabular-nums">
+            <p className="truncate text-sm font-medium text-white">{item.name}</p>
+            <p className="mt-0.5 text-[11px] text-[#8E8E93] tabular-nums">
               {formatWhole(item.grams)}g · P {formatGram(item.protein)}g · Na{" "}
-              {formatWhole(item.sodium)}mg · K {formatWhole(item.potassium)}mg
+              {formatWhole(item.sodium)}mg
             </p>
           </div>
           <div className="flex shrink-0 items-center gap-1.5 text-right tabular-nums">
-            <span className="text-sm font-semibold text-[#F4F5F7]">
+            <span className="text-sm font-semibold text-white">
               {formatWhole(item.calories)}
             </span>
-            <span className="text-[11px] text-[#8F96A8]">kcal</span>
-            <Pencil className="h-3.5 w-3.5 text-[#8F96A8]" />
+            <span className="text-[11px] text-[#8E8E93]">kcal</span>
+            <Pencil className="h-3.5 w-3.5 text-[#8E8E93]" />
           </div>
         </button>
         <button
           type="button"
           aria-label={`Remove ${item.name}`}
           onClick={() => {
-            void hapticImpactLight();
+            feedbackTap();
             onRemoveIngredient(item.id);
           }}
-          className="rounded-lg p-1.5 text-[#8F96A8] transition hover:bg-rose-500/15 hover:text-rose-300"
+          className="ios-press rounded-lg p-1.5 text-[#8E8E93] hover:bg-[#FF453A]/15 hover:text-[#FF453A]"
         >
           <Trash2 className="h-3.5 w-3.5" />
         </button>
@@ -244,8 +262,13 @@ export function ScanTab({
     primary: i === 0,
   }));
 
+  const transition = {
+    duration: reduce ? 0.1 : 0.2,
+    ease: [0.23, 1, 0.32, 1] as const,
+  };
+
   return (
-    <div className="mx-auto w-full max-w-md space-y-4 px-4 pb-32 pt-2">
+    <div className="mx-auto flex h-full min-h-0 w-full max-w-md flex-1 flex-col overflow-hidden px-4 pb-2 pt-1">
       <input
         ref={fileInputRef}
         type="file"
@@ -267,108 +290,136 @@ export function ScanTab({
       {captureError && (
         <div
           role="alert"
-          className="flex items-start gap-2.5 rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-200"
+          className="mb-2 flex shrink-0 items-center gap-2 rounded-2xl border border-[#FF453A]/35 bg-[#FF453A]/12 px-3 py-2 text-xs text-[#FF8A80]"
         >
-          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-          <div className="flex-1 space-y-2">
-            <p>{captureError}</p>
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => void handleCapture("gallery")}
-            >
-              Pick from gallery instead
-            </Button>
-          </div>
+          <AlertTriangle className="h-4 w-4 shrink-0" />
+          <p className="min-w-0 flex-1 truncate">{captureError}</p>
+          <button
+            type="button"
+            onClick={() => void handleCapture("gallery")}
+            className="shrink-0 font-semibold text-white underline"
+          >
+            Gallery
+          </button>
         </div>
       )}
 
+      {/* OrbHero lives outside AnimatePresence so WebGL2 unmounts synchronously */}
       {stage === "ready" && (
-        <div className="flex flex-col items-center pt-6">
-          <div data-tour="orb-scan" className="flex flex-col items-center">
-            <OrbHero state="idle" size={160} />
-            <h1 className="mt-5 text-center text-2xl font-semibold tracking-tight text-[#F4F5F7]">
-              Scan your meal
+        <div className="flex flex-1 min-h-0 flex-col items-center justify-between py-2">
+          <div />
+          <div data-tour="orb-scan" className="flex flex-col items-center text-center">
+            <OrbHero state="idle" size={200} />
+            <h1 className="mt-6 text-[30px] font-semibold leading-[1.08] tracking-[-0.03em] text-white">
+              Scan Meal
             </h1>
-            <p className="mt-2 max-w-xs text-center text-sm text-[#8F96A8]">
-              AI vision estimates ingredients, hidden sodium, potassium, and your belly-fat
-              score in seconds.
+            <p className="mt-1.5 text-[13px] text-[#8E8E93] tabular-nums">
+              {formatWhole(kcalRemaining)} kcal left ·{" "}
+              <span
+                className={
+                  currentSodiumStatus === "exceeded"
+                    ? "text-[#FF453A]"
+                    : currentSodiumStatus === "warning"
+                      ? "text-[#FF9F0A]"
+                      : "text-[#30D158]"
+                }
+              >
+                {currentSodiumStatus === "exceeded"
+                  ? "Na over cap"
+                  : currentSodiumStatus === "warning"
+                    ? "Na near cap"
+                    : "Low Na"}
+              </span>
             </p>
           </div>
 
-          <div className="mt-8 grid w-full grid-cols-2 gap-3">
-            <Button
-              variant="primary"
-              size="lg"
-              icon={<Camera className="h-4 w-4" />}
+          <div className="grid w-full grid-cols-2 gap-3 pb-1">
+            <button
+              type="button"
               onClick={() => void handleCapture("camera")}
-              className="w-full"
+              className="ios-press flex h-12 items-center justify-center gap-2 rounded-full bg-white text-[15px] font-semibold text-black shadow-[0_8px_24px_rgba(255,255,255,0.16)]"
             >
+              <Camera className="h-4 w-4" />
               Take Photo
-            </Button>
-            <Button
-              variant="secondary"
-              size="lg"
-              icon={<ImagePlus className="h-4 w-4" />}
+            </button>
+            <button
+              type="button"
               onClick={() => void handleCapture("gallery")}
-              className="w-full"
+              className="ios-press ios-glass flex h-12 items-center justify-center gap-2 rounded-full text-[15px] font-medium text-white"
             >
+              <ImagePlus className="h-4 w-4" />
               Pick Photo
-            </Button>
+            </button>
           </div>
         </div>
       )}
 
       {(stage === "staged" || stage === "analyzing") && photo && (
-        <div className="space-y-4">
-          <BorderBeam
-            active={stage === "analyzing" && showBorderBeam}
-            colorVariant="ocean"
-            theme="dark"
-            borderRadius={20}
-            className="rounded-[20px]"
-          >
-            <div className="relative overflow-hidden rounded-[20px] border border-white/10 bg-[#12141D]">
-              <button
-                type="button"
-                aria-label="Preview meal photo"
-                onClick={() => onLightboxChange(true)}
-                className="block w-full"
-              >
+        <motion.div
+          key="stage-photo"
+          initial={{ opacity: 0, scale: reduce ? 1 : 0.98 }}
+          animate={{ opacity: 1, scale: 1 }}
+          transition={transition}
+          className="flex min-h-0 flex-1 flex-col gap-3"
+        >
+            <BorderBeam
+              active={stage === "analyzing" && showBorderBeam}
+              colorVariant="ocean"
+              theme="dark"
+              borderRadius={26}
+              className="min-h-0 flex-1 rounded-[26px]"
+            >
+              <div className="relative h-full min-h-[180px] w-full overflow-hidden rounded-[26px] border border-white/12 bg-[#111113]">
                 <img
                   src={photo.analysisDataUrl}
                   alt="Staged meal preview"
-                  className="aspect-[4/3] w-full object-cover"
+                  className="h-full w-full object-cover"
                 />
-              </button>
-              {stage === "staged" && (
-                <button
-                  type="button"
-                  aria-label="Discard photo"
-                  onClick={onDiscardPhoto}
-                  className="absolute right-3 top-3 flex h-8 w-8 items-center justify-center rounded-full bg-black/70 text-white backdrop-blur hover:bg-black/90"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              )}
-              {stage === "analyzing" && (
-                <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/45 to-transparent px-4 py-3 text-left">
-                  <p className="text-sm font-medium text-white">
-                    {retryStatus ? `Retrying (${retryStatus})…` : "Analyzing macros & sodium…"}
-                  </p>
-                  <p className="text-xs text-white/70">Checking sauces, oils, and electrolytes</p>
+                <div className="absolute right-3 top-3 flex items-center gap-2">
+                  <button
+                    type="button"
+                    aria-label="Preview meal photo"
+                    onClick={() => {
+                      feedbackTap();
+                      onLightboxChange(true);
+                    }}
+                    className="ios-press ios-glass flex h-9 w-9 items-center justify-center rounded-full text-white"
+                  >
+                    <Maximize2 className="h-4 w-4" />
+                  </button>
+                  {stage === "staged" && (
+                    <button
+                      type="button"
+                      aria-label="Discard photo"
+                      onClick={() => {
+                        feedbackTap();
+                        onDiscardPhoto();
+                      }}
+                      className="ios-press ios-glass flex h-9 w-9 items-center justify-center rounded-full text-white"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  )}
                 </div>
-              )}
-            </div>
-          </BorderBeam>
 
-          {stage === "staged" && (
-            <>
-              <Card>
-                <CardContent className="space-y-3 p-4">
-                  <p className="text-xs font-semibold uppercase tracking-wider text-[#8F96A8]">
-                    Meal context
-                  </p>
+                {stage === "analyzing" && (
+                  <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 via-black/55 to-transparent px-4 pb-4 pt-12">
+                    <p className="text-[15px] font-semibold tracking-[-0.01em] text-white">
+                      {retryStatus
+                        ? `Retrying (${retryStatus})…`
+                        : "Analyzing macros & sodium…"}
+                    </p>
+                    <p className="mt-0.5 text-xs text-white/70">
+                      Checking sauces, oils, and electrolytes
+                    </p>
+                  </div>
+                )}
+              </div>
+            </BorderBeam>
+
+            {stage === "staged" ? (
+              <div className="shrink-0 space-y-2.5">
+                <div className="scrollbar-hide flex overflow-x-auto pb-0.5">
                   <ToggleGroup
                     type="multiple"
                     variant="buttons"
@@ -376,89 +427,91 @@ export function ScanTab({
                     aria-label="Meal context modifiers"
                     items={CONTEXT_TAGS.map((tag) => ({ value: tag, label: tag }))}
                     value={contextTags}
-                    onChange={(next) => onContextTagsChange(next as ContextTag[])}
+                    onChange={(next) => {
+                      feedbackSelect();
+                      onContextTagsChange(next as ContextTag[]);
+                    }}
+                    className="flex-nowrap"
                   />
-                  <TextField
-                    label="Optional note"
-                    placeholder="e.g. only ate half the rice, extra soy sauce"
-                    value={note}
-                    onChange={(e) => onNoteChange(e.target.value)}
-                    optional
-                    clearable
-                  />
-                </CardContent>
-              </Card>
-
-              <Button
-                variant="primary"
-                size="lg"
-                icon={<Sparkles className="h-4 w-4" />}
-                onClick={onAnalyze}
-                className="w-full"
+                </div>
+                <TextField
+                  placeholder="Optional note (e.g. half rice, extra sauce)"
+                  value={note}
+                  onChange={(e) => onNoteChange(e.target.value)}
+                  aria-label="Optional meal note"
+                  size="md"
+                  clearable
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    feedbackTap();
+                    onAnalyze();
+                  }}
+                  className="ios-press flex h-12 w-full items-center justify-center gap-2 rounded-full bg-white text-[15px] font-semibold text-black shadow-[0_8px_24px_rgba(255,255,255,0.16)]"
+                >
+                  <Sparkles className="h-4 w-4" />
+                  Analyze Meal
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  feedbackTap();
+                  onCancelAnalyze();
+                }}
+                className="ios-press ios-glass h-12 w-full shrink-0 rounded-full text-[15px] font-medium text-white"
               >
-                Analyze Meal
-              </Button>
-            </>
-          )}
-
-          {stage === "analyzing" && (
-            <Button variant="secondary" size="lg" onClick={onCancelAnalyze} className="w-full">
-              Cancel
-            </Button>
-          )}
-        </div>
+                Cancel
+              </button>
+            )}
+          </motion.div>
       )}
 
       {stage === "results" && analysis && mealTotals && (
-        <div className="space-y-4">
-          {photo && (
-            <button
-              type="button"
-              aria-label="Inspect meal photo"
-              onClick={() => onLightboxChange(true)}
-              className="relative block w-full overflow-hidden rounded-2xl border border-white/10"
-            >
-              <img
-                src={photo.analysisDataUrl}
-                alt={analysis.mealName}
-                className="h-40 w-full object-cover"
-              />
-            </button>
-          )}
-
-          <div className="space-y-2">
-            <div className="flex items-start justify-between gap-2">
-              <h1 className="text-xl font-semibold tracking-tight text-[#F4F5F7]">
-                {analysis.mealName}
-              </h1>
-              <Badge
-                tone={
-                  analysis.confidence === "High"
-                    ? "success"
-                    : analysis.confidence === "Medium"
-                      ? "warning"
-                      : "neutral"
-                }
-                size="sm"
-              >
-                {analysis.confidence}
-              </Badge>
-            </div>
-
-            {adjusted && (
-              <Badge tone="info" size="sm" dot>
-                Adjusted from original scan
-              </Badge>
-            )}
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <Card>
-              <CardContent className="space-y-1.5 p-3.5">
-                <span className="text-[11px] font-medium uppercase tracking-wider text-[#8F96A8]">
-                  Bloat Risk
-                </span>
-                <div>
+        <motion.div
+          key="stage-results"
+          initial={{ opacity: 0, transform: reduce ? "none" : "translateY(10px)" }}
+          animate={{ opacity: 1, transform: "translateY(0px)" }}
+          transition={transition}
+          className="flex min-h-0 flex-1 flex-col justify-between gap-2.5"
+        >
+            {/* Compact Header Strip */}
+            <div className="ios-card flex items-center gap-3 rounded-[20px] p-2.5">
+              {photo && (
+                <button
+                  type="button"
+                  aria-label="Inspect meal photo"
+                  onClick={() => onLightboxChange(true)}
+                  className="ios-press h-13 w-13 shrink-0 overflow-hidden rounded-2xl border border-white/12"
+                >
+                  <img
+                    src={photo.analysisDataUrl}
+                    alt={analysis.mealName}
+                    className="h-full w-full object-cover"
+                  />
+                </button>
+              )}
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-2">
+                  <h1 className="truncate text-[16px] font-semibold tracking-[-0.02em] text-white">
+                    {analysis.mealName}
+                  </h1>
+                  <Badge
+                    tone={
+                      analysis.confidence === "High"
+                        ? "success"
+                        : analysis.confidence === "Medium"
+                          ? "warning"
+                          : "neutral"
+                    }
+                    size="sm"
+                  >
+                    {analysis.confidence}
+                  </Badge>
+                </div>
+                <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                   <Badge
                     tone={
                       analysis.bloatRisk.level === "Low"
@@ -467,50 +520,94 @@ export function ScanTab({
                           ? "warning"
                           : "danger"
                     }
+                    size="sm"
                     dot
                   >
-                    {analysis.bloatRisk.level}
+                    Bloat: {analysis.bloatRisk.level}
                   </Badge>
-                </div>
-                <p className="text-xs leading-snug text-[#B4BAC8]">
-                  {analysis.bloatRisk.reason}
-                </p>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardContent className="space-y-1.5 p-3.5">
-                <span className="text-[11px] font-medium uppercase tracking-wider text-[#8F96A8]">
-                  Belly-Fat Score
-                </span>
-                <div className="flex items-baseline gap-1 tabular-nums">
                   <span
-                    className={`text-2xl font-semibold ${
+                    className={`rounded-full border border-white/10 bg-[#1C1C1E] px-2 py-0.5 text-[11px] font-semibold tabular-nums ${
                       analysis.bellyFatScore.score >= 7
-                        ? "text-[#34D399]"
+                        ? "text-[#30D158]"
                         : analysis.bellyFatScore.score >= 4
-                          ? "text-[#F59E0B]"
-                          : "text-[#F43F5E]"
+                          ? "text-[#FF9F0A]"
+                          : "text-[#FF453A]"
                     }`}
                   >
-                    {analysis.bellyFatScore.score}
+                    Fit {analysis.bellyFatScore.score}/10
                   </span>
-                  <span className="text-xs text-[#8F96A8]">/ 10</span>
+                  {adjusted && (
+                    <Badge tone="info" size="sm">
+                      Adjusted
+                    </Badge>
+                  )}
                 </div>
-                <p className="text-xs leading-snug text-[#B4BAC8]">
-                  {analysis.bellyFatScore.reason}
-                </p>
-              </CardContent>
-            </Card>
-          </div>
+              </div>
+            </div>
 
-          <Card>
-            <CardContent className="space-y-3 p-4">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold uppercase tracking-wider text-[#8F96A8]">
-                  Portion multiplier
+            {/* Center Hero Telemetry Readout */}
+            <div className="ios-card flex flex-1 flex-col justify-center rounded-[24px] px-4 py-3">
+              <div className="text-center">
+                <p className="text-[11px] font-medium uppercase tracking-[0.06em] text-[#8E8E93]">
+                  Calories
+                </p>
+                <p className="mt-0.5 text-[42px] font-semibold leading-none tracking-[-0.04em] text-white tabular-nums">
+                  <NumberTicker value={Math.round(mealTotals.calories)} duration={420} />
+                  <span className="ml-1.5 text-sm font-normal tracking-normal text-[#8E8E93]">
+                    kcal
+                  </span>
+                </p>
+              </div>
+
+              <div className="mt-4 grid grid-cols-5 gap-1 border-t border-white/8 pt-3 text-center tabular-nums">
+                <div>
+                  <p className="text-[10px] text-[#8E8E93]">Protein</p>
+                  <p className="mt-0.5 text-[13px] font-semibold text-[#64D2FF]">
+                    {formatGram(mealTotals.protein)}g
+                  </p>
+                </div>
+                <div>
+                  <p className="text-[10px] text-[#8E8E93]">Carbs</p>
+                  <p className="mt-0.5 text-[13px] font-semibold text-[#0A84FF]">
+                    {formatGram(mealTotals.carbs)}g
+                  </p>
+                </div>
+                <div>
+                  <p className="text-[10px] text-[#8E8E93]">Fat</p>
+                  <p className="mt-0.5 text-[13px] font-semibold text-[#FF9F0A]">
+                    {formatGram(mealTotals.fat)}g
+                  </p>
+                </div>
+                <div>
+                  <p className="text-[10px] text-[#8E8E93]">Sodium</p>
+                  <p
+                    className={`mt-0.5 text-[13px] font-semibold ${
+                      projectedSodiumStatus === "exceeded"
+                        ? "text-[#FF453A]"
+                        : projectedSodiumStatus === "warning"
+                          ? "text-[#FF9F0A]"
+                          : "text-white"
+                    }`}
+                  >
+                    {formatWhole(mealTotals.sodium)}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-[10px] text-[#8E8E93]">Potass.</p>
+                  <p className="mt-0.5 text-[13px] font-semibold text-[#30D158]">
+                    {formatWhole(mealTotals.potassium)}
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            {/* Portion Scrubber */}
+            <div className="ios-card rounded-[20px] px-4 py-3">
+              <div className="mb-2 flex items-center justify-between">
+                <span className="text-[11px] font-semibold uppercase tracking-[0.05em] text-[#8E8E93]">
+                  Portion
                 </span>
-                <span className="text-sm font-semibold text-[#38BDF8] tabular-nums">
+                <span className="text-sm font-semibold text-[#64D2FF] tabular-nums">
                   {portion.toFixed(1)}x
                 </span>
               </div>
@@ -522,181 +619,157 @@ export function ScanTab({
                 step={0.1}
                 value={portion}
                 onChange={(e) => {
-                  const val = Number(e.target.value);
-                  onPortionChange(val);
-                  void hapticSelection();
+                  onPortionChange(Number(e.target.value));
+                  feedbackSelect();
                 }}
                 className="portion-slider"
               />
-              <div className="flex justify-between text-[11px] text-[#8F96A8] tabular-nums">
-                {PORTION_TICKS.map((tick) => (
-                  <button
-                    key={tick}
-                    type="button"
-                    onClick={() => {
-                      onPortionChange(tick);
-                      void hapticSelection();
-                    }}
-                    className={
-                      Math.abs(portion - tick) < 0.01 ? "font-semibold text-[#F4F5F7]" : ""
-                    }
-                  >
-                    {tick}x
-                  </button>
-                ))}
+              <div className="mt-2 grid grid-cols-4 gap-1.5">
+                {PORTION_TICKS.map((tick) => {
+                  const active = Math.abs(portion - tick) < 0.01;
+                  return (
+                    <button
+                      key={tick}
+                      type="button"
+                      onClick={() => {
+                        onPortionChange(tick);
+                        feedbackSelect();
+                      }}
+                      className={`ios-press rounded-full py-1 text-[11px] font-semibold tabular-nums transition-colors ${
+                        active
+                          ? "bg-white text-black"
+                          : "bg-white/8 text-[#8E8E93]"
+                      }`}
+                    >
+                      {tick}x
+                    </button>
+                  );
+                })}
               </div>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardContent className="space-y-3 p-4">
-              <div className="flex items-baseline justify-between">
-                <div>
-                  <p className="text-[11px] uppercase tracking-wider text-[#8F96A8]">
-                    Calories
-                  </p>
-                  <p className="text-3xl font-semibold text-[#F4F5F7] tabular-nums">
-                    <NumberTicker value={Math.round(mealTotals.calories)} duration={450} />
-                    <span className="ml-1 text-sm font-normal text-[#8F96A8]">kcal</span>
-                  </p>
-                </div>
-                <div className="text-right">
-                  <p className="text-[11px] uppercase tracking-wider text-[#8F96A8]">Sodium</p>
-                  <p
-                    className={`text-xl font-semibold tabular-nums ${
-                      projectedSodiumStatus === "exceeded"
-                        ? "text-[#F43F5E]"
-                        : projectedSodiumStatus === "warning"
-                          ? "text-[#F59E0B]"
-                          : "text-[#F4F5F7]"
-                    }`}
-                  >
-                    <NumberTicker value={Math.round(mealTotals.sodium)} duration={450} />
-                    <span className="ml-1 text-xs font-normal text-[#8F96A8]">mg</span>
-                  </p>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-5 gap-2 border-t border-white/10 pt-3 text-center tabular-nums">
-                <div>
-                  <p className="text-[10px] text-[#8F96A8]">Protein</p>
-                  <p className="text-sm font-semibold text-[#38BDF8]">
-                    <NumberTicker
-                      value={mealTotals.protein}
-                      format={{ maximumFractionDigits: 1 }}
-                      duration={400}
-                    />
-                    g
-                  </p>
-                </div>
-                <div>
-                  <p className="text-[10px] text-[#8F96A8]">Carbs</p>
-                  <p className="text-sm font-semibold text-[#818CF8]">
-                    <NumberTicker
-                      value={mealTotals.carbs}
-                      format={{ maximumFractionDigits: 1 }}
-                      duration={400}
-                    />
-                    g
-                  </p>
-                </div>
-                <div>
-                  <p className="text-[10px] text-[#8F96A8]">Fat</p>
-                  <p className="text-sm font-semibold text-[#F59E0B]">
-                    <NumberTicker
-                      value={mealTotals.fat}
-                      format={{ maximumFractionDigits: 1 }}
-                      duration={400}
-                    />
-                    g
-                  </p>
-                </div>
-                <div>
-                  <p className="text-[10px] text-[#8F96A8]">Fiber</p>
-                  <p className="text-sm font-semibold text-[#F4F5F7]">
-                    <NumberTicker
-                      value={mealTotals.fiber}
-                      format={{ maximumFractionDigits: 1 }}
-                      duration={400}
-                    />
-                    g
-                  </p>
-                </div>
-                <div>
-                  <p className="text-[10px] text-[#8F96A8]">Potass.</p>
-                  <p className="text-sm font-semibold text-[#34D399]">
-                    <NumberTicker value={Math.round(mealTotals.potassium)} duration={400} />
-                  </p>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-
-          <section className="space-y-2">
-            <div className="flex items-center justify-between">
-              <h2 className="text-xs font-semibold uppercase tracking-wider text-[#8F96A8]">
-                Ingredients ({items.length})
-              </h2>
-              <span className="text-[11px] text-[#8F96A8]">Tap to edit · swipe to remove</span>
             </div>
 
-            {removedIngredientName && (
-              <div className="flex items-center justify-between rounded-xl border border-white/10 bg-[#181B27] px-3 py-2 text-xs text-[#F4F5F7]">
-                <span>{removedIngredientName} removed</span>
-                <button
-                  type="button"
-                  onClick={onUndoRemoveIngredient}
-                  className="inline-flex items-center gap-1 font-semibold text-[#38BDF8]"
-                >
-                  <Undo2 className="h-3.5 w-3.5" />
-                  Undo
-                </button>
-              </div>
-            )}
+            {/* Sheet Drill-down Pills */}
+            <div className="grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                onClick={() => onActiveSheetChange("ingredients")}
+                className="ios-press ios-card flex items-center justify-between rounded-[18px] px-3.5 py-3 text-left"
+              >
+                <div className="flex min-w-0 items-center gap-2">
+                  <List className="h-4 w-4 shrink-0 text-[#64D2FF]" />
+                  <span className="truncate text-[13px] font-medium text-white">
+                    Ingredients ({items.length})
+                  </span>
+                </div>
+                <ChevronRight className="h-4 w-4 shrink-0 text-[#8E8E93]" />
+              </button>
 
-            {items.length > 0 ? (
-              <SwipeableList
-                items={ingredientRows}
-                className="space-y-2"
-                classNames={{
-                  surface: "rounded-xl border border-white/10 bg-[#12141D] px-3.5 py-3",
+              <button
+                type="button"
+                onClick={() => onActiveSheetChange("tweaks")}
+                className="ios-press ios-card flex items-center justify-between rounded-[18px] px-3.5 py-3 text-left"
+              >
+                <div className="flex min-w-0 items-center gap-2">
+                  <Sparkles className="h-4 w-4 shrink-0 text-[#30D158]" />
+                  <span className="truncate text-[13px] font-medium text-white">
+                    Tweaks ({smartTips.length})
+                  </span>
+                </div>
+                <ChevronRight className="h-4 w-4 shrink-0 text-[#8E8E93]" />
+              </button>
+            </div>
+
+            {/* Bottom Dual Actions */}
+            <div className="grid grid-cols-2 gap-3 pt-0.5">
+              <Button
+                variant="secondary"
+                size="lg"
+                icon={<RotateCcw className="h-4 w-4" />}
+                onClick={() => {
+                  feedbackTap();
+                  onRescan();
                 }}
-              />
-            ) : (
-              <div className="rounded-xl border border-dashed border-white/15 bg-[#12141D] p-4 text-center text-xs text-[#8F96A8]">
-                {usedRawFallback
-                  ? "No itemized ingredients returned — using meal totals estimate."
-                  : "All ingredients removed. Undo above or rescan to log this meal."}
-              </div>
-            )}
-          </section>
-
-          {smartTips.length > 0 && (
-            <TipsPanel title="Smart tweaks" tips={smartTips} className="w-full" />
-          )}
-
-          <div className="sticky bottom-[calc(84px+var(--sab))] z-20 flex items-center gap-3 rounded-2xl border border-white/10 bg-[#090A0F]/90 p-3 backdrop-blur">
-            <Button
-              variant="secondary"
-              size="lg"
-              icon={<RotateCcw className="h-4 w-4" />}
-              onClick={onRescan}
-              className="flex-1"
-            >
-              Rescan
-            </Button>
-            <Button
-              variant="primary"
-              size="lg"
-              disabled={!canLogMeal}
-              onClick={onLogMeal}
-              className="flex-1"
-            >
-              Log Meal
-            </Button>
-          </div>
-        </div>
+                className="ios-press w-full rounded-full"
+              >
+                Rescan
+              </Button>
+              <Button
+                variant="primary"
+                size="lg"
+                disabled={!canLogMeal}
+                onClick={onLogMeal}
+                className="ios-press w-full rounded-full"
+              >
+                Log Meal
+              </Button>
+            </div>
+          </motion.div>
       )}
+
+      {/* Ingredients Sheet */}
+      <IosSheet
+        open={stage === "results" && activeSheet === "ingredients"}
+        onOpenChange={(open) => onActiveSheetChange(open ? "ingredients" : null)}
+        title="Ingredients"
+        subtitle="Tap to edit grams · swipe or tap trash to remove"
+      >
+        <div className="space-y-2.5">
+          {adjusted && (
+            <Badge tone="info" size="sm" dot>
+              Adjusted from original scan
+            </Badge>
+          )}
+          {removedIngredientName && (
+            <div className="flex items-center justify-between rounded-xl border border-white/12 bg-[#111113] px-3 py-2 text-xs text-white">
+              <span>{removedIngredientName} removed</span>
+              <button
+                type="button"
+                onClick={() => {
+                  feedbackTap();
+                  onUndoRemoveIngredient();
+                }}
+                className="inline-flex items-center gap-1 font-semibold text-[#64D2FF]"
+              >
+                <Undo2 className="h-3.5 w-3.5" />
+                Undo
+              </button>
+            </div>
+          )}
+          {items.length > 0 ? (
+            <SwipeableList
+              items={ingredientRows}
+              className="space-y-2"
+              classNames={{
+                surface: "rounded-2xl border border-white/10 bg-[#111113] px-3.5 py-3",
+              }}
+            />
+          ) : (
+            <div className="rounded-2xl border border-dashed border-white/15 bg-[#111113] p-5 text-center text-xs text-[#8E8E93]">
+              {usedRawFallback
+                ? "No itemized ingredients returned — using meal totals estimate."
+                : "All ingredients removed. Undo above or rescan to log this meal."}
+            </div>
+          )}
+        </div>
+      </IosSheet>
+
+      {/* Smart Tweaks Sheet */}
+      <IosSheet
+        open={stage === "results" && activeSheet === "tweaks"}
+        onOpenChange={(open) => onActiveSheetChange(open ? "tweaks" : null)}
+        title="Smart Tweaks"
+        subtitle={
+          analysis
+            ? `${analysis.bloatRisk.reason} · ${analysis.bellyFatScore.reason}`
+            : undefined
+        }
+      >
+        {smartTips.length > 0 ? (
+          <TipsPanel title="Actionable tweaks" tips={smartTips} className="w-full" />
+        ) : (
+          <p className="text-sm text-[#8E8E93]">No tweaks returned for this meal.</p>
+        )}
+      </IosSheet>
 
       {stage === "results" && (
         <IngredientEditDialog

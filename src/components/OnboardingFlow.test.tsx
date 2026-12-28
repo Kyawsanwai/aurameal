@@ -29,7 +29,7 @@ function OnboardingHarness({
   );
 }
 
-describe("OrbHero and OnboardingFlow", () => {
+describe("OrbHero and non-scroll iOS OnboardingFlow", () => {
   it("renders CSS fallback instead of PlasmaOrb when prefers-reduced-motion is reduce", () => {
     const original = window.matchMedia;
     const originalGetContext = HTMLCanvasElement.prototype.getContext;
@@ -53,20 +53,21 @@ describe("OrbHero and OnboardingFlow", () => {
     HTMLCanvasElement.prototype.getContext = originalGetContext;
   });
 
-  it("walks through 3 onboarding steps, unmounts PlasmaOrb off step 1, and saves targets on skip", async () => {
+  it("walks through 3 non-scroll iOS steps, unmounts PlasmaOrb off step 1, and saves targets + soundEnabled on skip", async () => {
     const user = userEvent.setup();
     const originalGetContext = HTMLCanvasElement.prototype.getContext;
     HTMLCanvasElement.prototype.getContext = vi.fn().mockReturnValue({}) as typeof originalGetContext;
     const onComplete = vi.fn();
 
-    render(<OnboardingHarness onComplete={onComplete} />);
+    const { container } = render(<OnboardingHarness onComplete={onComplete} />);
+    expect(container.firstElementChild?.className).toContain("overflow-hidden");
 
-    // Step 1: ProgressTracker + OrbHero + de-bloat summary
-    expect(screen.getByRole("progressbar")).toBeInTheDocument();
+    // Step 1: 3-bar progress + OrbHero + minimal inline chips
+    expect(screen.getByText(/Step 1 of 3/i)).toBeInTheDocument();
     expect(screen.getByTestId("plasma-orb")).toBeInTheDocument();
-    expect(screen.getByText(/Na:K/i)).toBeInTheDocument();
+    expect(screen.getByText(/Na:K Balance/i)).toBeInTheDocument();
 
-    // Advance to Step 2 -> PlasmaOrb MUST unmount immediately
+    // Advance to Step 2 -> PlasmaOrb MUST unmount synchronously
     await user.click(screen.getByRole("button", { name: /continue/i }));
     expect(screen.queryByTestId("plasma-orb")).not.toBeInTheDocument();
 
@@ -74,16 +75,15 @@ describe("OrbHero and OnboardingFlow", () => {
     expect(caloriesInput).toHaveValue("1,600");
     await user.clear(caloriesInput);
     await user.type(caloriesInput, "1800");
-    await user.tab();
 
-    // Advance to Step 3: API key + model presets + Skip
+    // Advance to Step 3: API key + SegmentedControl model presets + Skip
     await user.click(screen.getByRole("button", { name: /continue/i }));
     const keyInput = await screen.findByLabelText(/gemini api key/i);
     expect(keyInput).toHaveAttribute("type", "password");
     await waitFor(() => {
-      expect(screen.getByRole("button", { name: "gemini-3-flash-preview" })).toBeInTheDocument();
+      expect(screen.getByRole("radio", { name: "gemini-3-flash-preview" })).toBeInTheDocument();
+      expect(screen.getByRole("radio", { name: "gemini-2.5-flash" })).toBeInTheDocument();
     });
-    expect(screen.getByRole("button", { name: "gemini-2.5-flash" })).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: /skip key for now/i }));
     expect(onComplete).toHaveBeenCalledTimes(1);
@@ -93,6 +93,7 @@ describe("OrbHero and OnboardingFlow", () => {
         model: "gemini-3-flash-preview",
         onboardingCompleted: true,
         tourCompleted: false,
+        soundEnabled: true,
       },
       {
         calories: 1800,

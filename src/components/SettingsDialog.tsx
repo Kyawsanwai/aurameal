@@ -1,9 +1,11 @@
-import { RotateCcw, Trash2 } from "lucide-react";
+import { RotateCcw, Trash2, Volume2, VolumeX } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { NumberInput } from "@/components/ui/number-input";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import { TextField } from "@/components/ui/text-field";
+import { feedbackSelect, feedbackTap } from "@/lib/feedback";
 import { clampTargets } from "@/lib/storage";
 import {
   DEFAULT_MODEL,
@@ -41,6 +43,7 @@ export function SettingsDialog({
 }: SettingsDialogProps) {
   const [apiKey, setApiKey] = useState(settings.apiKey);
   const [model, setModel] = useState(settings.model || DEFAULT_MODEL);
+  const [soundEnabled, setSoundEnabled] = useState(settings.soundEnabled !== false);
   const [draftTargets, setDraftTargets] = useState<DailyTargets>({ ...targets });
   const apiKeyRef = useRef<HTMLInputElement | null>(null);
 
@@ -48,21 +51,25 @@ export function SettingsDialog({
     if (open) {
       setApiKey(settings.apiKey);
       setModel(settings.model || DEFAULT_MODEL);
+      setSoundEnabled(settings.soundEnabled !== false);
       setDraftTargets({ ...targets });
     }
   }, [open, settings, targets]);
 
   const handleSave = () => {
+    feedbackTap();
     onSaveSettings({
       ...settings,
       apiKey: apiKey.trim(),
       model: model.trim() || DEFAULT_MODEL,
+      soundEnabled,
     });
     onSaveTargets(clampTargets(draftTargets));
     onOpenChange(false);
   };
 
   const handleClearKey = () => {
+    feedbackTap();
     setApiKey("");
     onSaveSettings({
       ...settings,
@@ -70,12 +77,16 @@ export function SettingsDialog({
     });
   };
 
+  const presetValue = PRESET_MODELS.includes(model.trim() as (typeof PRESET_MODELS)[number])
+    ? model.trim()
+    : PRESET_MODELS[0];
+
   return (
     <Dialog
       open={open}
       onOpenChange={onOpenChange}
       title="Settings"
-      description="Private on-device Gemini key, model ID, and daily de-bloat targets."
+      description="Private on-device Gemini key, model ID, sounds, and targets."
       initialFocus={focusApiKey ? apiKeyRef : undefined}
       footer={
         <div className="flex w-full items-center justify-between gap-2">
@@ -90,13 +101,13 @@ export function SettingsDialog({
     >
       <div className="space-y-5">
         {apiKeyHint && (
-          <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
+          <div className="rounded-xl border border-[#FF9F0A]/35 bg-[#FF9F0A]/12 px-3 py-2 text-xs text-[#FFD60A]">
             {apiKeyHint}
           </div>
         )}
 
         <section className="space-y-3">
-          <h3 className="text-xs font-semibold uppercase tracking-wider text-[#8F96A8]">
+          <h3 className="text-[11px] font-semibold uppercase tracking-wider text-[#8E8E93]">
             Gemini API
           </h3>
           <TextField
@@ -122,19 +133,21 @@ export function SettingsDialog({
           )}
 
           <div className="space-y-2 pt-1">
-            <span className="block text-xs font-medium text-[#8F96A8]">Model preset</span>
-            <div className="flex flex-wrap gap-2">
-              {PRESET_MODELS.map((preset) => (
-                <Button
-                  key={preset}
-                  variant={model.trim() === preset ? "primary" : "secondary"}
-                  size="sm"
-                  onClick={() => setModel(preset)}
-                >
-                  {preset}
-                </Button>
-              ))}
-            </div>
+            <span className="block text-xs font-medium text-[#8E8E93]">Model preset</span>
+            <SegmentedControl
+              aria-label="Gemini model preset"
+              fullWidth
+              size="sm"
+              value={presetValue}
+              options={PRESET_MODELS.map((preset) => ({
+                value: preset,
+                label: preset,
+              }))}
+              onChange={(next) => {
+                feedbackSelect();
+                setModel(next);
+              }}
+            />
           </div>
           <TextField
             label="Custom model"
@@ -145,9 +158,33 @@ export function SettingsDialog({
           />
         </section>
 
+        <section className="flex items-center justify-between border-t border-white/10 pt-4">
+          <div className="flex items-center gap-2.5">
+            {soundEnabled ? (
+              <Volume2 className="h-4 w-4 text-[#0A84FF]" />
+            ) : (
+              <VolumeX className="h-4 w-4 text-[#8E8E93]" />
+            )}
+            <div>
+              <p className="text-sm font-medium text-white">UI Sound Effects</p>
+              <p className="text-[11px] text-[#8E8E93]">Subtle tactile audio clicks</p>
+            </div>
+          </div>
+          <Button
+            variant={soundEnabled ? "primary" : "secondary"}
+            size="sm"
+            onClick={() => {
+              feedbackSelect();
+              setSoundEnabled((prev) => !prev);
+            }}
+          >
+            {soundEnabled ? "On" : "Off"}
+          </Button>
+        </section>
+
         <section className="space-y-3 border-t border-white/10 pt-4">
           <div className="flex items-center justify-between">
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-[#8F96A8]">
+            <h3 className="text-[11px] font-semibold uppercase tracking-wider text-[#8E8E93]">
               Daily Targets
             </h3>
             <Button

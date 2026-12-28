@@ -83,6 +83,7 @@ export interface AppSettings {
   model: string;
   onboardingCompleted: boolean;
   tourCompleted: boolean;
+  soundEnabled: boolean;
 }
 
 export const DEFAULT_TARGETS: DailyTargets = {
@@ -107,6 +108,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   model: DEFAULT_MODEL,
   onboardingCompleted: false,
   tourCompleted: false,
+  soundEnabled: true,
 };
 
 export const ZERO_TOTALS: MacroTotals = {

@@ -5,7 +5,9 @@ import {
   deleteMealLog,
   getLocalDateKey,
   getLogsKey,
+  getRecentDateKeys,
   loadLogs,
+  loadRecentDays,
   loadSettings,
   loadTargets,
   restoreMealLog,
@@ -73,10 +75,16 @@ describe("storage persistence layer", () => {
     );
   });
 
-  it("persists settings including onboardingCompleted and tourCompleted flags", async () => {
+  it("persists settings including onboardingCompleted, tourCompleted, and soundEnabled flags", async () => {
     const adapter = createMemoryAdapter();
     await saveSettings(
-      { apiKey: "test-key", model: "gemini-2.5-flash", onboardingCompleted: true, tourCompleted: true },
+      {
+        apiKey: "test-key",
+        model: "gemini-2.5-flash",
+        onboardingCompleted: true,
+        tourCompleted: true,
+        soundEnabled: false,
+      },
       adapter,
     );
     expect(await loadSettings(adapter)).toEqual({
@@ -84,7 +92,50 @@ describe("storage persistence layer", () => {
       model: "gemini-2.5-flash",
       onboardingCompleted: true,
       tourCompleted: true,
+      soundEnabled: false,
     });
+
+    // Legacy settings without soundEnabled default to true
+    const legacy = createMemoryAdapter({
+      [SETTINGS_KEY]: JSON.stringify({
+        apiKey: "k",
+        model: "gemini-3-flash-preview",
+        onboardingCompleted: true,
+        tourCompleted: true,
+      }),
+    });
+    expect((await loadSettings(legacy)).soundEnabled).toBe(true);
+  });
+
+  it("returns 7 recent local date keys oldest-to-newest and aggregates DayHistoryEntry totals", async () => {
+    const ref = new Date(2026, 11, 28, 23, 55, 0);
+    const keys = getRecentDateKeys(7, ref);
+    expect(keys).toEqual([
+      "2026-12-22",
+      "2026-12-23",
+      "2026-12-24",
+      "2026-12-25",
+      "2026-12-26",
+      "2026-12-27",
+      "2026-12-28",
+    ]);
+
+    const adapter = createMemoryAdapter();
+    await addMealLog("2026-12-26", makeMeal("m-old", "Pasta"), adapter);
+    await addMealLog("2026-12-28", makeMeal("m-1", "Eggs"), adapter);
+    await addMealLog("2026-12-28", makeMeal("m-2", "Salad"), adapter);
+
+    const history = await loadRecentDays(7, ref, adapter);
+    expect(history).toHaveLength(7);
+    expect(history[0].dateKey).toBe("2026-12-22");
+    expect(history[0].totals.calories).toBe(0);
+    expect(history[4].dateKey).toBe("2026-12-26");
+    expect(history[4].meals).toHaveLength(1);
+    expect(history[4].totals.calories).toBe(400);
+    expect(history[6].dateKey).toBe("2026-12-28");
+    expect(history[6].meals).toHaveLength(2);
+    expect(history[6].totals.calories).toBe(800);
+    expect(history[6].totals.sodium).toBe(1000);
   });
 
   it("clamps targets within allowed bounds and recovers from corrupt JSON", async () => {

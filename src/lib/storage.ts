@@ -8,7 +8,18 @@ import {
   type AppSettings,
   type DailyTargets,
   type LoggedMeal,
+  type MacroTotals,
 } from "../types/nutrition";
+import { computeDailyTotals } from "./nutrition";
+
+export interface DayHistoryEntry {
+  dateKey: string;
+  shortDay: string;
+  dayNum: string;
+  fullDate: string;
+  meals: LoggedMeal[];
+  totals: MacroTotals;
+}
 
 export const SETTINGS_KEY = "sculptscan_settings";
 export const TARGETS_KEY = "sculptscan_targets";
@@ -67,6 +78,20 @@ export function getLocalDateKey(date: Date = new Date()): string {
   return `${year}-${month}-${day}`;
 }
 
+export function getRecentDateKeys(days = 7, referenceDate: Date = new Date()): string[] {
+  const count = Math.max(1, Math.round(days));
+  const keys: string[] = [];
+  for (let offset = count - 1; offset >= 0; offset--) {
+    const d = new Date(
+      referenceDate.getFullYear(),
+      referenceDate.getMonth(),
+      referenceDate.getDate() - offset,
+    );
+    keys.push(getLocalDateKey(d));
+  }
+  return keys;
+}
+
 export function getLogsKey(dateKey: string): string {
   return `sculptscan_logs_${dateKey}`;
 }
@@ -113,6 +138,7 @@ export async function loadSettings(adapter: StorageAdapter = getDefaultAdapter()
         : DEFAULT_MODEL,
     onboardingCompleted: Boolean(obj.onboardingCompleted),
     tourCompleted: Boolean(obj.tourCompleted),
+    soundEnabled: typeof obj.soundEnabled === "boolean" ? obj.soundEnabled : true,
   };
 }
 
@@ -125,6 +151,7 @@ export async function saveSettings(
     model: settings.model.trim() || DEFAULT_MODEL,
     onboardingCompleted: Boolean(settings.onboardingCompleted),
     tourCompleted: Boolean(settings.tourCompleted),
+    soundEnabled: settings.soundEnabled !== false,
   };
   await adapter.set(SETTINGS_KEY, JSON.stringify(normalized));
 }
@@ -231,4 +258,34 @@ export async function restoreMealLog(
   const next = [...current.slice(0, safeIndex), meal, ...current.slice(safeIndex)];
   await adapter.set(getLogsKey(dateKey), JSON.stringify(next));
   return next;
+}
+
+export async function loadRecentDays(
+  days = 7,
+  referenceDate: Date = new Date(),
+  adapter: StorageAdapter = getDefaultAdapter(),
+): Promise<DayHistoryEntry[]> {
+  const keys = getRecentDateKeys(days, referenceDate);
+  const shortFmt = new Intl.DateTimeFormat(undefined, { weekday: "short" });
+  const fullFmt = new Intl.DateTimeFormat(undefined, {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+  });
+
+  return Promise.all(
+    keys.map(async (dateKey) => {
+      const [y, m, d] = dateKey.split("-").map(Number);
+      const localDate = new Date(y, (m || 1) - 1, d || 1);
+      const meals = await loadLogs(dateKey, adapter);
+      return {
+        dateKey,
+        shortDay: shortFmt.format(localDate).slice(0, 3),
+        dayNum: String(d || 1),
+        fullDate: fullFmt.format(localDate),
+        meals,
+        totals: computeDailyTotals(meals),
+      };
+    }),
+  );
 }
