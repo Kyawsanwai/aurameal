@@ -82,6 +82,7 @@ export interface AppSettings {
   apiKey: string;
   model: string;
   onboardingCompleted: boolean;
+  tourCompleted: boolean;
 }
 
 export const DEFAULT_TARGETS: DailyTargets = {
@@ -105,6 +106,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   apiKey: "",
   model: DEFAULT_MODEL,
   onboardingCompleted: false,
+  tourCompleted: false,
 };
 
 export const ZERO_TOTALS: MacroTotals = {

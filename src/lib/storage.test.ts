@@ -73,16 +73,17 @@ describe("storage persistence layer", () => {
     );
   });
 
-  it("persists settings including onboardingCompleted flag", async () => {
+  it("persists settings including onboardingCompleted and tourCompleted flags", async () => {
     const adapter = createMemoryAdapter();
     await saveSettings(
-      { apiKey: "test-key", model: "gemini-2.5-flash", onboardingCompleted: true },
+      { apiKey: "test-key", model: "gemini-2.5-flash", onboardingCompleted: true, tourCompleted: true },
       adapter,
     );
     expect(await loadSettings(adapter)).toEqual({
       apiKey: "test-key",
       model: "gemini-2.5-flash",
       onboardingCompleted: true,
+      tourCompleted: true,
     });
   });
 

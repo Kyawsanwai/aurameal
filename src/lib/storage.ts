@@ -112,6 +112,7 @@ export async function loadSettings(adapter: StorageAdapter = getDefaultAdapter()
         ? obj.model.trim()
         : DEFAULT_MODEL,
     onboardingCompleted: Boolean(obj.onboardingCompleted),
+    tourCompleted: Boolean(obj.tourCompleted),
   };
 }
 
@@ -123,6 +124,7 @@ export async function saveSettings(
     apiKey: settings.apiKey.trim(),
     model: settings.model.trim() || DEFAULT_MODEL,
     onboardingCompleted: Boolean(settings.onboardingCompleted),
+    tourCompleted: Boolean(settings.tourCompleted),
   };
   await adapter.set(SETTINGS_KEY, JSON.stringify(normalized));
 }

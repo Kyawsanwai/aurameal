@@ -138,6 +138,8 @@ The app helps reduce **face puffiness** (managing sodium caps and potassium bala
   2. **Your Daily Targets:** Pre-filled `affectUI` `NumberInput` controls for Calories (`1600 kcal`), Protein (`110 g`), Sodium Cap (`1800 mg`), and Potassium Goal (`3500 mg`).
   3. **Connect Gemini API:** Masked `affectUI` `TextField` for the user's personal Gemini API key (stored privately on-device only) + model selector (`gemini-3-flash-preview` default, `gemini-2.5-flash` preset), with primary **"Start Scanning"** button and secondary **"Skip key for now"** button. Both mark `onboardingCompleted: true` and enter the **Scan** tab (if skipped, Settings displays an amber indicator dot and tapping **Analyze Meal** opens Settings).
 
+- **Guided Spotlight Tour (`react-joyride` v3.2.0):** Immediately after completing the 3-step setup onboarding (when `tourCompleted !== true`), a dark-obsidian themed 4-step spotlight tour highlights the Scan Orb (`[data-tour="orb-scan"]`), top `DynamicIsland` (`[data-tour="dynamic-island"]`), bottom navigation tabs (`[data-tour="nav-tabs"]`), and Settings button (`[data-tour="settings-btn"]`). Persists `tourCompleted: true` on finish/skip, dismisses cleanly on Android hardware Back, and is replayable anytime via **"Replay Guided Tour"** in Settings.
+
 ### Post-Onboarding (No API Key Configured)
 - App opens cleanly on the **Scan** tab.
 - The **Settings** trigger displays an amber indicator dot while no API key is saved.
@@ -203,10 +205,11 @@ The app helps reduce **face puffiness** (managing sodium caps and potassium bala
 ### Android Hardware Back Button
 Handled via `@capacitor/app` in strict priority order:
 1. If inside **Onboarding**: Step 3 → Step 2 → Step 1; exits app from Step 1.
-2. Close open `Dialog` (Settings / Edit Ingredient) or `morphing-lightbox`.
-3. Switch from **Today** tab back to **Scan** tab.
-4. Step back from **Results** to **Staged** (or from **Staged** clear photo to **Ready**; if **Analyzing**, cancel request and return to **Staged**).
-5. Exit app only from root **Scan Ready** state.
+2. If **Guided Tour** (`react-joyride`) is active: close/complete the tour.
+3. Close open `Dialog` (Settings / Edit Ingredient) or `morphing-lightbox`.
+4. Switch from **Today** tab back to **Scan** tab.
+5. Step back from **Results** to **Staged** (or from **Staged** clear photo to **Ready**; if **Analyzing**, cancel request and return to **Staged**).
+6. Exit app only from root **Scan Ready** state.
 
 ---
 
@@ -253,7 +256,7 @@ Uses an offscreen `<canvas>` to process any camera/gallery URI or file into two 
 - **Keys:**
   - `sculptscan_logs_YYYY-MM-DD` (keyed by **local device calendar date**, never UTC)
   - `sculptscan_targets`
-  - `sculptscan_settings` (holds `{ apiKey: string, model: string, onboardingCompleted: boolean }`)
+  - `sculptscan_settings` (holds `{ apiKey: string, model: string, onboardingCompleted: boolean, tourCompleted: boolean }`)
 - **Safety:** Every read parses JSON inside `try/catch` and validates shape, falling back cleanly to defaults if data is corrupted or missing. Note that Android loads `SharedPreferences` XML on app start; keeping persisted images to `160px` JPEG thumbnails (~3–6 KB each) avoids bloat for typical multi-month use (upgrade to `@capacitor/filesystem` only if multi-year history or full-res saved photos are requested later).
 
 ---
