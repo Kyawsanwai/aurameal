@@ -6,6 +6,8 @@ import { SETTINGS_KEY, getLocalDateKey, getLogsKey } from "./lib/storage";
 
 const mockAnalyzeMeal = vi.fn();
 const mockCapturePhoto = vi.fn();
+let latestBackHandler: (() => boolean) | null = null;
+let latestResumeHandler: (() => void) | null = null;
 
 vi.mock("./components/drops/plasma-orb/plasma-orb", () => ({
   PlasmaOrb: ({ state }: { state?: string }) => (
@@ -88,6 +90,25 @@ vi.mock("./lib/image", async () => {
   };
 });
 
+vi.mock("./lib/native", async () => {
+  const actual = await vi.importActual<typeof import("./lib/native")>("./lib/native");
+  return {
+    ...actual,
+    registerBackButtonHandler: async (handler: () => boolean) => {
+      latestBackHandler = handler;
+      return () => {
+        if (latestBackHandler === handler) latestBackHandler = null;
+      };
+    },
+    registerAppResumeHandler: async (handler: () => void) => {
+      latestResumeHandler = handler;
+      return () => {
+        if (latestResumeHandler === handler) latestResumeHandler = null;
+      };
+    },
+  };
+});
+
 import App from "./App";
 
 const fakePhoto = {
@@ -164,6 +185,8 @@ beforeEach(() => {
   mockAnalyzeMeal.mockReset();
   mockCapturePhoto.mockReset();
   mockCapturePhoto.mockResolvedValue(fakePhoto);
+  latestBackHandler = null;
+  latestResumeHandler = null;
   HTMLCanvasElement.prototype.getContext = vi
     .fn()
     .mockReturnValue({}) as typeof originalGetContext;
@@ -356,5 +379,108 @@ describe("SculptScan App shell", () => {
     expect(screen.queryByText("Chicken Rice Bowl")).not.toBeInTheDocument();
     await user.click(await screen.findByRole("button", { name: /undo/i }));
     expect(await screen.findByText("Chicken Rice Bowl")).toBeInTheDocument();
+  });
+
+  it("closes IngredientEditDialog on hardware Back before stepping Results back to Staged", async () => {
+    const user = userEvent.setup();
+    seedApp({ apiKey: "AIza-test" });
+    mockAnalyzeMeal.mockResolvedValue(sampleAnalysis);
+
+    render(<App />);
+    const fileInput = (await screen.findByLabelText(/upload meal photo/i)) as HTMLInputElement;
+    await user.upload(fileInput, new File(["img"], "meal.jpg", { type: "image/jpeg" }));
+    await user.click(await screen.findByRole("button", { name: /analyze meal/i }));
+    expect(await screen.findByText("Chicken Rice Bowl")).toBeInTheDocument();
+
+    // Open IngredientEditDialog
+    await user.click(screen.getByRole("button", { name: /edit grilled chicken/i }));
+    expect(await screen.findByLabelText(/weight in grams/i)).toBeInTheDocument();
+
+    // Hardware Back should close dialog and stay on Results
+    expect(latestBackHandler).not.toBeNull();
+    let handled = false;
+    act(() => {
+      handled = latestBackHandler!();
+    });
+    expect(handled).toBe(true);
+    expect(screen.queryByLabelText(/weight in grams/i)).not.toBeInTheDocument();
+    expect(screen.getByText("Chicken Rice Bowl")).toBeInTheDocument();
+  });
+
+  it("commits typed gram weight immediately when tapping Save without blurring first", async () => {
+    const user = userEvent.setup();
+    seedApp({ apiKey: "AIza-test" });
+    mockAnalyzeMeal.mockResolvedValue(sampleAnalysis);
+
+    render(<App />);
+    const fileInput = (await screen.findByLabelText(/upload meal photo/i)) as HTMLInputElement;
+    await user.upload(fileInput, new File(["img"], "meal.jpg", { type: "image/jpeg" }));
+    await user.click(await screen.findByRole("button", { name: /analyze meal/i }));
+    expect(await screen.findByText("Chicken Rice Bowl")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /edit grilled chicken/i }));
+    const gramInput = await screen.findByLabelText(/weight in grams/i);
+    await user.clear(gramInput);
+    await user.type(gramInput, "200");
+    // Click Save weight directly without blurring via tab()
+    await user.click(screen.getByRole("button", { name: /save weight/i }));
+
+    expect(await screen.findByText(/200g/i)).toBeInTheDocument();
+  });
+
+  it("refreshes dateKey and reloads logs after midnight rollover on resume", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(new Date(2026, 11, 28, 23, 55, 0));
+    seedApp({ apiKey: "AIza-test" });
+    window.localStorage.setItem(
+      getLogsKey("2026-12-28"),
+      JSON.stringify([
+        {
+          id: "old-meal",
+          mealName: "Late Dinner",
+          loggedAt: new Date(2026, 11, 28, 22, 0, 0).toISOString(),
+          portion: 1,
+          adjusted: false,
+          totals: sampleAnalysis.rawTotals,
+          bloatRisk: { level: "Low", reason: "Fine" },
+          bellyFatScore: { score: 8, reason: "Good" },
+          contextTags: [],
+          note: "",
+          thumbnailDataUrl: "",
+        },
+      ]),
+    );
+
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    render(<App />);
+    await user.click(await screen.findByRole("tab", { name: /today/i }));
+    expect(await screen.findByText("Late Dinner")).toBeInTheDocument();
+
+    // Advance past midnight and trigger app resume
+    vi.setSystemTime(new Date(2026, 11, 29, 0, 5, 0));
+    await act(async () => {
+      latestResumeHandler?.();
+      await Promise.resolve();
+    });
+
+    expect(await screen.findByText(/No meals logged yet/i)).toBeInTheDocument();
+    expect(screen.queryByText("Late Dinner")).not.toBeInTheDocument();
+  });
+
+  it("clears the bottom nav bar with the sticky Results footer and stacks donut layout for 360px phones", async () => {
+    const user = userEvent.setup();
+    seedApp({ apiKey: "AIza-test" });
+    mockAnalyzeMeal.mockResolvedValue(sampleAnalysis);
+
+    render(<App />);
+    const fileInput = (await screen.findByLabelText(/upload meal photo/i)) as HTMLInputElement;
+    await user.upload(fileInput, new File(["img"], "meal.jpg", { type: "image/jpeg" }));
+    await user.click(await screen.findByRole("button", { name: /analyze meal/i }));
+    const rescanBtn = await screen.findByRole("button", { name: /rescan/i });
+    expect(rescanBtn.parentElement?.className).toContain("bottom-[calc(84px+var(--sab))]");
+
+    await user.click(screen.getByRole("tab", { name: /today/i }));
+    const slate = await screen.findByText(/Balanced slate/i);
+    expect(slate.closest(".grid")?.className).toContain("grid-cols-1");
   });
 });

@@ -296,7 +296,14 @@ export function NumberInput({
           aria-describedby={[describedBy, message ? messageId : null].filter(Boolean).join(" ") || undefined}
           // The value hugs its text, so the unit sits right after it
           style={{ width: `calc(${Math.max(2, (shown || placeholder || "").length)}ch + 2px)`, ...rest.style }}
-          onChange={(e) => setDraft(e.target.value.replace(ALLOWED, ""))}
+          onChange={(e) => {
+            const cleaned = e.target.value.replace(ALLOWED, "");
+            setDraft(cleaned);
+            const parsed = read(cleaned);
+            if (parsed !== null && Number.isFinite(parsed) && parsed >= lo && parsed <= hi) {
+              set(round(parsed, stepSize));
+            }
+          }}
           onBlur={(e) => {
             commit();
             onBlur?.(e);

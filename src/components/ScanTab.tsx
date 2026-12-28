@@ -11,7 +11,7 @@ import {
   Undo2,
   X,
 } from "lucide-react";
-import { useMemo, useRef, useState, type ChangeEvent } from "react";
+import { useMemo, useRef, type ChangeEvent } from "react";
 import {
   MorphingLightbox,
   type LightboxImage,
@@ -77,6 +77,8 @@ export interface ScanTabProps {
   onAnalyze: () => void;
   onCancelAnalyze: () => void;
   onPortionChange: (next: number) => void;
+  editingItem: IngredientItem | null;
+  onEditingItemChange: (item: IngredientItem | null) => void;
   onEditIngredient: (itemId: string, nextGrams: number) => void;
   onRemoveIngredient: (itemId: string) => void;
   onUndoRemoveIngredient: () => void;
@@ -112,6 +114,8 @@ export function ScanTab({
   onAnalyze,
   onCancelAnalyze,
   onPortionChange,
+  editingItem,
+  onEditingItemChange,
   onEditIngredient,
   onRemoveIngredient,
   onUndoRemoveIngredient,
@@ -121,7 +125,6 @@ export function ScanTab({
 }: ScanTabProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const cameraInputRef = useRef<HTMLInputElement | null>(null);
-  const [editingItem, setEditingItem] = useState<IngredientItem | null>(null);
 
   const mealTotals = useMemo(() => {
     if (!analysis) return null;
@@ -199,7 +202,7 @@ export function ScanTab({
         <button
           type="button"
           aria-label={`Edit ${item.name}`}
-          onClick={() => setEditingItem(item)}
+          onClick={() => onEditingItemChange(item)}
           className="flex min-w-0 flex-1 items-center justify-between gap-2 text-left"
         >
           <div className="min-w-0">
@@ -242,7 +245,7 @@ export function ScanTab({
   }));
 
   return (
-    <div className="mx-auto w-full max-w-md space-y-4 px-4 pb-28 pt-2">
+    <div className="mx-auto w-full max-w-md space-y-4 px-4 pb-32 pt-2">
       <input
         ref={fileInputRef}
         type="file"
@@ -672,7 +675,7 @@ export function ScanTab({
             <TipsPanel title="Smart tweaks" tips={smartTips} className="w-full" />
           )}
 
-          <div className="sticky bottom-16 z-20 flex items-center gap-3 rounded-2xl border border-white/10 bg-[#090A0F]/90 p-3 backdrop-blur">
+          <div className="sticky bottom-[calc(84px+var(--sab))] z-20 flex items-center gap-3 rounded-2xl border border-white/10 bg-[#090A0F]/90 p-3 backdrop-blur">
             <Button
               variant="secondary"
               size="lg"
@@ -695,13 +698,15 @@ export function ScanTab({
         </div>
       )}
 
-      <IngredientEditDialog
-        item={editingItem}
-        onOpenChange={(open) => {
-          if (!open) setEditingItem(null);
-        }}
-        onSave={onEditIngredient}
-      />
+      {stage === "results" && (
+        <IngredientEditDialog
+          item={editingItem}
+          onOpenChange={(open) => {
+            if (!open) onEditingItemChange(null);
+          }}
+          onSave={onEditIngredient}
+        />
+      )}
 
       {photo && (
         <MorphingLightbox

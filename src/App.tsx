@@ -19,6 +19,7 @@ import type { ProcessedPhoto } from "@/lib/image";
 import {
   configureStatusBar,
   hapticSuccess,
+  registerAppResumeHandler,
   registerBackButtonHandler,
 } from "@/lib/native";
 import {
@@ -56,8 +57,9 @@ export default function App() {
   const [hydrated, setHydrated] = useState(false);
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
   const [targets, setTargets] = useState<DailyTargets>(DEFAULT_TARGETS);
-  const [dateKey] = useState(() => getLocalDateKey());
+  const [dateKey, setDateKey] = useState(() => getLocalDateKey());
   const [meals, setMeals] = useState<LoggedMeal[]>([]);
+  const [editingIngredient, setEditingIngredient] = useState<IngredientItem | null>(null);
 
   const [onboardingStep, setOnboardingStep] = useState<0 | 1 | 2>(0);
   const [replayingOnboarding, setReplayingOnboarding] = useState(false);
@@ -127,6 +129,27 @@ export default function App() {
       mounted = false;
     };
   }, [dateKey]);
+
+  const dateKeyRef = useRef(dateKey);
+  dateKeyRef.current = dateKey;
+
+  // Refresh dateKey and reload logs when app resumes past local midnight
+  useEffect(() => {
+    let cleanup: (() => void) | null = null;
+    void registerAppResumeHandler(() => {
+      const nextKey = getLocalDateKey();
+      if (nextKey !== dateKeyRef.current) {
+        dateKeyRef.current = nextKey;
+        setDateKey(nextKey);
+        void loadLogs(nextKey).then((loaded) => setMeals(loaded));
+      }
+    }).then((fn) => {
+      cleanup = fn;
+    });
+    return () => {
+      cleanup?.();
+    };
+  }, []);
 
   // Clear timers on unmount
   useEffect(() => {
@@ -296,6 +319,8 @@ export default function App() {
     setUsedRawFallback(false);
     setPortion(1.0);
     setAdjusted(false);
+    setEditingIngredient(null);
+    setLightboxOpen(false);
     setRemovedIngredient(null);
     setCaptureError(null);
   }, []);
@@ -376,6 +401,10 @@ export default function App() {
         setSettingsOpen(false);
         return true;
       }
+      if (editingIngredient) {
+        setEditingIngredient(null);
+        return true;
+      }
       if (lightboxOpen) {
         setLightboxOpen(false);
         return true;
@@ -389,6 +418,7 @@ export default function App() {
         return true;
       }
       if (stage === "results") {
+        setEditingIngredient(null);
         setStage(photo ? "staged" : "ready");
         return true;
       }
@@ -405,6 +435,7 @@ export default function App() {
     };
   }, [
     activeTab,
+    editingIngredient,
     handleCancelAnalyze,
     handleFinishTour,
     handleRescan,
@@ -577,6 +608,8 @@ export default function App() {
               setPortion(val);
               setAdjusted(true);
             }}
+            editingItem={editingIngredient}
+            onEditingItemChange={setEditingIngredient}
             onEditIngredient={handleEditIngredient}
             onRemoveIngredient={handleRemoveIngredient}
             onUndoRemoveIngredient={handleUndoRemoveIngredient}

@@ -123,6 +123,60 @@ describe("storage persistence layer", () => {
     expect(await loadLogs(dateKey, createMemoryAdapter({ [getLogsKey(dateKey)]: "{}" }))).toEqual([]);
   });
 
+  it("filters out partially corrupted meal entries that would poison totals or crash Today", async () => {
+    const dateKey = "2026-12-28";
+    const good = makeMeal("good-1", "Safe Meal");
+    const adapter = createMemoryAdapter({
+      [getLogsKey(dateKey)]: JSON.stringify([
+        good,
+        { id: "bad-empty-totals", mealName: "Empty Totals", loggedAt: "2026-12-28T12:00:00.000Z", portion: 1, totals: {} },
+        {
+          id: "bad-array-totals",
+          mealName: "Array Totals",
+          loggedAt: "2026-12-28T12:00:00.000Z",
+          portion: 1,
+          totals: [],
+          bloatRisk: { level: "Low", reason: "" },
+        },
+        {
+          id: "bad-nan-kcal",
+          mealName: "NaN Kcal",
+          loggedAt: "2026-12-28T12:00:00.000Z",
+          portion: 1,
+          totals: { calories: "oops", protein: 10, carbs: 10, fat: 5, fiber: 2, sodium: 100, potassium: 200 },
+          bloatRisk: { level: "Low", reason: "" },
+        },
+        {
+          id: "bad-date",
+          mealName: "Bad Date",
+          loggedAt: "not-a-real-date",
+          portion: 1,
+          totals: good.totals,
+          bloatRisk: { level: "Low", reason: "" },
+        },
+        {
+          id: "bad-bloat",
+          mealName: "Missing Bloat",
+          loggedAt: "2026-12-28T12:00:00.000Z",
+          portion: 1,
+          totals: good.totals,
+        },
+        {
+          id: "bad-portion",
+          mealName: "Null Portion",
+          loggedAt: "2026-12-28T12:00:00.000Z",
+          portion: null,
+          totals: good.totals,
+          bloatRisk: { level: "Low", reason: "" },
+        },
+      ]),
+    });
+
+    const loaded = await loadLogs(dateKey, adapter);
+    expect(loaded).toHaveLength(1);
+    expect(loaded[0].id).toBe("good-1");
+  });
+
   it("prepends new meals, deletes by id, and restores deleted meal at original index", async () => {
     const adapter = createMemoryAdapter();
     const dateKey = "2026-12-28";

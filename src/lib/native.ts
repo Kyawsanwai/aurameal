@@ -52,3 +52,27 @@ export async function registerBackButtonHandler(handler: () => boolean): Promise
     void listener.remove();
   };
 }
+
+export async function registerAppResumeHandler(handler: () => void): Promise<() => void> {
+  const onVisibility = () => {
+    if (document.visibilityState === "visible") {
+      handler();
+    }
+  };
+  document.addEventListener("visibilitychange", onVisibility);
+
+  let removeCap: (() => void) | null = null;
+  if (Capacitor.isNativePlatform()) {
+    const listener = await App.addListener("appStateChange", ({ isActive }) => {
+      if (isActive) handler();
+    });
+    removeCap = () => {
+      void listener.remove();
+    };
+  }
+
+  return () => {
+    document.removeEventListener("visibilitychange", onVisibility);
+    removeCap?.();
+  };
+}

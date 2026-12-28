@@ -142,16 +142,44 @@ export async function saveTargets(
   await adapter.set(TARGETS_KEY, JSON.stringify(clampTargets(targets)));
 }
 
+const REQUIRED_TOTAL_KEYS = [
+  "calories",
+  "protein",
+  "carbs",
+  "fat",
+  "fiber",
+  "sodium",
+  "potassium",
+] as const;
+
 function isValidLoggedMeal(entry: unknown): entry is LoggedMeal {
   if (!entry || typeof entry !== "object" || Array.isArray(entry)) return false;
   const meal = entry as Record<string, unknown>;
-  return (
-    typeof meal.id === "string" &&
-    typeof meal.mealName === "string" &&
-    typeof meal.loggedAt === "string" &&
-    typeof meal.totals === "object" &&
-    meal.totals !== null
-  );
+  if (
+    typeof meal.id !== "string" ||
+    typeof meal.mealName !== "string" ||
+    typeof meal.loggedAt !== "string" ||
+    Number.isNaN(Date.parse(meal.loggedAt)) ||
+    typeof meal.portion !== "number" ||
+    !Number.isFinite(meal.portion) ||
+    meal.portion <= 0
+  ) {
+    return false;
+  }
+  if (!meal.totals || typeof meal.totals !== "object" || Array.isArray(meal.totals)) {
+    return false;
+  }
+  const totals = meal.totals as Record<string, unknown>;
+  for (const key of REQUIRED_TOTAL_KEYS) {
+    const val = totals[key];
+    if (typeof val !== "number" || !Number.isFinite(val) || val < 0) return false;
+  }
+  if (!meal.bloatRisk || typeof meal.bloatRisk !== "object" || Array.isArray(meal.bloatRisk)) {
+    return false;
+  }
+  const level = (meal.bloatRisk as Record<string, unknown>).level;
+  if (level !== "Low" && level !== "Moderate" && level !== "High") return false;
+  return true;
 }
 
 export async function loadLogs(

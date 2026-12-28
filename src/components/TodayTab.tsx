@@ -171,7 +171,7 @@ export function TodayTab({ meals, targets, onDeleteMeal, onGoToScan }: TodayTabP
   });
 
   return (
-    <div className="mx-auto w-full max-w-md space-y-4 px-4 pb-28 pt-2">
+    <div className="mx-auto w-full max-w-md space-y-4 px-4 pb-32 pt-2">
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-xl font-semibold tracking-tight text-[#F4F5F7]">Today</h1>
@@ -200,7 +200,7 @@ export function TodayTab({ meals, targets, onDeleteMeal, onGoToScan }: TodayTabP
             label="Macro calorie split"
             formatValue={(val) => `${Math.round(split.totalKcal > 0 ? val : 0)}`}
           >
-            <div className="grid items-center gap-4 grid-cols-[150px_1fr]">
+            <div className="grid grid-cols-1 items-center gap-4 sm:grid-cols-[150px_1fr]">
               <DonutChartPlot className="mx-auto w-[150px]">
                 <DonutChartCenter
                   totalLabel="kcal"
