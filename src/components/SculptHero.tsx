@@ -1,4 +1,4 @@
-import { AlertTriangle, Check, Droplets, ShieldCheck, Zap } from "lucide-react";
+import { AlertTriangle, Droplets, ShieldCheck, Zap } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
 import { useState } from "react";
 import { NumberTicker } from "@/components/ui/number-ticker";
@@ -52,12 +52,14 @@ function MiniRing({
   color,
   trackColor,
   icon,
+  delay = 0,
   reduce,
 }: {
   ratio: number;
   color: string;
   trackColor: string;
   icon: React.ReactNode;
+  delay?: number;
   reduce: boolean;
 }) {
   const clamped = Math.min(1, Math.max(0.03, ratio));
@@ -87,10 +89,12 @@ function MiniRing({
           strokeWidth="4.5"
           strokeLinecap="round"
           strokeDasharray={MINI_CIRC}
-          initial={false}
+          initial={reduce ? false : { strokeDashoffset: MINI_CIRC }}
           animate={{ strokeDashoffset: MINI_CIRC * (1 - clamped) }}
           transition={
-            reduce ? { duration: 0 } : { type: "spring", duration: 0.65, bounce: 0.08 }
+            reduce
+              ? { duration: 0 }
+              : { type: "spring", duration: 0.78, bounce: 0.1, delay }
           }
         />
       </svg>
@@ -99,7 +103,7 @@ function MiniRing({
   );
 }
 
-/** Cal AI-inspired data-first hero: 7-day streak strip, bold Calories Left ring card, and 3 mini macro/hydration rings. */
+/** Cal AI-inspired data-first hero with live animated rings, 7-day streak strip, and animated micro-icons. */
 export function SculptHero({
   variant,
   calories = 0,
@@ -195,12 +199,17 @@ export function SculptHero({
     >
       {/* 7-Day Streak Strip */}
       {!isOnboarding && (
-        <div
+        <motion.div
           data-testid="streak-strip"
+          initial={reduce ? false : { opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={
+            reduce ? { duration: 0 } : { duration: 0.28, ease: [0.23, 1, 0.32, 1] }
+          }
           className="ios-card flex items-center justify-between gap-2 rounded-[20px] px-3 py-2"
         >
           <div className="flex flex-1 items-center justify-between gap-1 pr-1">
-            {weekDots.map((day) => (
+            {weekDots.map((day, idx) => (
               <div
                 key={day.dateKey}
                 className="flex flex-col items-center gap-1"
@@ -217,11 +226,34 @@ export function SculptHero({
                     day.active
                       ? "border-[#EE7A5A] bg-[#EE7A5A] text-white"
                       : day.isToday
-                        ? "border-dashed border-[#EE7A5A] bg-[#FFEAE2]/60 text-transparent"
+                        ? "anim-icon-breathe border-dashed border-[#EE7A5A] bg-[#FFEAE2]/60 text-transparent"
                         : "border-[#2B2320]/12 bg-[#FAF4EE] text-transparent"
                   }`}
                 >
-                  {day.active && <Check className="h-3 w-3 stroke-[2.8]" />}
+                  {day.active && (
+                    <svg
+                      width="12"
+                      height="12"
+                      viewBox="0 0 12 12"
+                      fill="none"
+                      aria-hidden="true"
+                    >
+                      <motion.path
+                        d="M2.6 6.2L5 8.6L9.5 3.6"
+                        stroke="currentColor"
+                        strokeWidth="2.1"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        initial={reduce ? false : { pathLength: 0 }}
+                        animate={{ pathLength: 1 }}
+                        transition={
+                          reduce
+                            ? { duration: 0 }
+                            : { duration: 0.32, delay: 0.08 + idx * 0.03, ease: "easeOut" }
+                        }
+                      />
+                    </svg>
+                  )}
                 </span>
               </div>
             ))}
@@ -250,14 +282,19 @@ export function SculptHero({
             <AnimatedFlame size={16} active={hasStreak} atRisk={streakAtRisk} />
             {streakAtRisk ? `Save ${currentStreak}d` : `${currentStreak}d`}
           </motion.span>
-        </div>
+        </motion.div>
       )}
 
       {/* Main Cal AI Hero Calorie Ring Card */}
-      <button
+      <motion.button
         type="button"
         data-testid="sculpt-hero"
         aria-label={`${primaryCalNumber} ${primaryCalLabel}. Tap to toggle remaining or eaten calories`}
+        initial={reduce ? false : { opacity: 0, y: 10 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={
+          reduce ? { duration: 0 } : { duration: 0.3, delay: 0.04, ease: [0.23, 1, 0.32, 1] }
+        }
         onClick={() => {
           if (isOnboarding) return;
           feedbackSelect();
@@ -277,9 +314,15 @@ export function SculptHero({
               <NumberTicker value={primaryCalNumber} duration={360} />
             </span>
           </div>
-          <p className="mt-1.5 text-[13.5px] font-semibold text-[#5E524C]">
+          <motion.p
+            key={primaryCalLabel}
+            initial={reduce ? false : { opacity: 0, y: 3 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: reduce ? 0 : 0.18 }}
+            className="mt-1.5 text-[13.5px] font-semibold text-[#5E524C]"
+          >
             {primaryCalLabel}
-          </p>
+          </motion.p>
           <p className="mt-0.5 text-[11.5px] font-medium text-[#8A7D76] tabular-nums">
             {formatWhole(effCalories)} eaten · {formatWhole(effCalorieGoal)} goal
           </p>
@@ -313,25 +356,34 @@ export function SculptHero({
               strokeWidth="9.5"
               strokeLinecap="round"
               strokeDasharray={MAIN_CIRC}
-              initial={false}
+              initial={reduce ? false : { strokeDashoffset: MAIN_CIRC }}
               animate={{
                 strokeDashoffset: MAIN_CIRC * (1 - Math.max(0.03, calRatio)),
               }}
               transition={
-                reduce ? { duration: 0 } : { type: "spring", duration: 0.72, bounce: 0.08 }
+                reduce ? { duration: 0 } : { type: "spring", duration: 0.85, bounce: 0.1 }
               }
             />
           </svg>
-          <span className="absolute flex h-10 w-10 items-center justify-center rounded-full bg-[#FAF4EE]">
+          <span
+            className={`absolute flex h-10 w-10 items-center justify-center rounded-full bg-[#FAF4EE] ${
+              reduce ? "" : "anim-icon-breathe"
+            }`}
+          >
             <AnimatedFlame size={24} active atRisk={isOverCal} />
           </span>
         </div>
-      </button>
+      </motion.button>
 
       {/* 3-Column Cal AI Mini-Ring Row (Protein, Sodium, Water) */}
       <div className="grid grid-cols-3 gap-2">
         {/* Protein Card */}
-        <div
+        <motion.div
+          initial={reduce ? false : { opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={
+            reduce ? { duration: 0 } : { duration: 0.28, delay: 0.08, ease: [0.23, 1, 0.32, 1] }
+          }
           className={`ios-card flex flex-col justify-between rounded-[20px] ${
             isOnboarding ? "px-2.5 py-2.5" : "px-3 py-3"
           }`}
@@ -349,14 +401,24 @@ export function SculptHero({
               ratio={proteinRatio}
               color="#8E6CE8"
               trackColor="#EFE9FF"
+              delay={0.1}
               reduce={reduce}
-              icon={<Zap className="h-4 w-4 text-[#8E6CE8]" />}
+              icon={
+                <span className={`flex ${reduce ? "" : "anim-icon-zap"}`}>
+                  <Zap className="h-4 w-4 text-[#8E6CE8]" />
+                </span>
+              }
             />
           </div>
-        </div>
+        </motion.div>
 
         {/* Sodium Cap Card */}
-        <div
+        <motion.div
+          initial={reduce ? false : { opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={
+            reduce ? { duration: 0 } : { duration: 0.28, delay: 0.13, ease: [0.23, 1, 0.32, 1] }
+          }
           className={`ios-card flex flex-col justify-between rounded-[20px] ${
             isOnboarding ? "px-2.5 py-2.5" : "px-3 py-3"
           }`}
@@ -383,22 +445,32 @@ export function SculptHero({
               ratio={sodiumRatio}
               color={sodiumStrokeColor}
               trackColor={sodiumTrackColor}
+              delay={0.16}
               reduce={reduce}
               icon={
                 effSodiumStatus === "exceeded" ? (
-                  <AlertTriangle className="h-4 w-4 text-[#DC545B]" />
+                  <span className={`flex ${reduce ? "" : "anim-icon-alert"}`}>
+                    <AlertTriangle className="h-4 w-4 text-[#DC545B]" />
+                  </span>
                 ) : (
-                  <ShieldCheck className="h-4 w-4" style={{ color: sodiumStrokeColor }} />
+                  <span className={`flex ${reduce ? "" : "anim-icon-shield"}`}>
+                    <ShieldCheck className="h-4 w-4" style={{ color: sodiumStrokeColor }} />
+                  </span>
                 )
               }
             />
           </div>
-        </div>
+        </motion.div>
 
         {/* Water Hydration Card (interactive tap opens WaterSheet) */}
-        <button
+        <motion.button
           type="button"
           disabled={isOnboarding || !onOpenWaterSheet}
+          initial={reduce ? false : { opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={
+            reduce ? { duration: 0 } : { duration: 0.28, delay: 0.18, ease: [0.23, 1, 0.32, 1] }
+          }
           onClick={() => {
             if (!onOpenWaterSheet) return;
             feedbackTap();
@@ -423,11 +495,16 @@ export function SculptHero({
               ratio={waterRatio}
               color="#3BA3E8"
               trackColor="#E2F4FF"
+              delay={0.22}
               reduce={reduce}
-              icon={<Droplets className="h-4 w-4 text-[#3BA3E8]" />}
+              icon={
+                <span className={`flex ${reduce ? "" : "anim-icon-drop"}`}>
+                  <Droplets className="h-4 w-4 text-[#3BA3E8]" />
+                </span>
+              }
             />
           </div>
-        </button>
+        </motion.button>
       </div>
     </div>
   );

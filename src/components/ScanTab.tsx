@@ -300,7 +300,7 @@ export function ScanTab({
   };
 
   return (
-    <div className="mx-auto flex h-full min-h-0 w-full max-w-md flex-1 flex-col overflow-hidden px-4 pb-2 pt-1">
+    <div className="mx-auto flex h-full min-h-0 w-full max-w-md flex-1 flex-col pt-1">
       <input
         ref={fileInputRef}
         type="file"
@@ -322,7 +322,7 @@ export function ScanTab({
       {captureError && (
         <div
           role="alert"
-          className="mb-2 flex shrink-0 items-center gap-2 rounded-2xl border border-[#F9C1C5] bg-[#FFE8EA] px-3 py-2 text-xs text-[#A83037]"
+          className="mx-4 mb-2 flex shrink-0 items-center gap-2 rounded-2xl border border-[#F9C1C5] bg-[#FFE8EA] px-3 py-2 text-xs text-[#A83037]"
         >
           <AlertTriangle className="h-4 w-4 shrink-0" />
           <p className="min-w-0 flex-1 truncate">{captureError}</p>
@@ -336,13 +336,13 @@ export function ScanTab({
         </div>
       )}
 
-      <div className="relative min-h-0 flex-1 overflow-hidden">
+      <div className="relative min-h-0 flex-1">
         <AnimatePresence initial={false}>
           {stage === "ready" && (
             <motion.div
               key="stage-ready"
               {...stageMotionProps}
-              className="absolute inset-0 flex flex-col justify-between gap-2.5 py-1.5"
+              className="absolute inset-0 flex flex-col justify-between gap-2.5 px-4 pb-5 pt-1.5"
             >
               <div data-tour="orb-scan" className="w-full">
                 <SculptHero
@@ -363,14 +363,23 @@ export function ScanTab({
                 />
               </div>
 
-              <div className="w-full space-y-2.5 pb-1">
+              <motion.div
+                initial={reduce ? false : { opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={
+                  reduce ? { duration: 0 } : { duration: 0.28, delay: 0.16, ease: [0.23, 1, 0.32, 1] }
+                }
+                className="w-full space-y-2.5"
+              >
                 <div className="flex justify-center">
                   <button
                     type="button"
                     onClick={() => onAddWater(250)}
-                    className="ios-press inline-flex items-center gap-1.5 rounded-full border border-[#B7E2FC] bg-[#E2F4FF] px-3.5 py-1.5 text-xs font-semibold text-[#1D6FA8] tabular-nums shadow-xs"
+                    className="ios-press inline-flex items-center gap-1.5 rounded-full border border-[#B7E2FC] bg-[#E2F4FF] px-3.5 py-1.5 text-xs font-semibold text-[#1D6FA8] tabular-nums shadow-[0_4px_12px_-4px_rgba(59,163,232,0.28)]"
                   >
-                    <Droplets className="h-3.5 w-3.5 text-[#3BA3E8]" />
+                    <span className={`flex ${reduce ? "" : "anim-icon-drop"}`}>
+                      <Droplets className="h-3.5 w-3.5 text-[#3BA3E8]" />
+                    </span>
                     +250 ml Water
                   </button>
                 </div>
@@ -378,9 +387,11 @@ export function ScanTab({
                   <button
                     type="button"
                     onClick={() => void handleCapture("camera")}
-                    className="ios-press flex h-12 items-center justify-center gap-2 rounded-full bg-[#2B2320] text-[15px] font-semibold text-[#FFFDFB] shadow-[0_10px_24px_-8px_rgba(43,35,32,0.45)]"
+                    className="ios-press flex h-12 items-center justify-center gap-2 rounded-full bg-[#2B2320] text-[15px] font-semibold text-[#FFFDFB] shadow-[0_6px_18px_-5px_rgba(43,35,32,0.34)]"
                   >
-                    <Camera className="h-4 w-4 text-[#FFB093]" />
+                    <span className={`flex ${reduce ? "" : "anim-icon-breathe"}`}>
+                      <Camera className="h-4 w-4 text-[#FFB093]" />
+                    </span>
                     Take Photo
                   </button>
                   <button
@@ -392,7 +403,7 @@ export function ScanTab({
                     Pick Photo
                   </button>
                 </div>
-              </div>
+              </motion.div>
             </motion.div>
           )}
 
@@ -400,7 +411,7 @@ export function ScanTab({
             <motion.div
               key="stage-photo"
               {...stageMotionProps}
-              className="absolute inset-0 flex flex-col gap-3"
+              className="absolute inset-0 flex flex-col gap-3 px-4 pb-5 pt-1"
             >
               <BorderBeam
                 active={stage === "analyzing" && showBorderBeam}
@@ -508,7 +519,7 @@ export function ScanTab({
             <motion.div
               key="stage-results"
               {...stageMotionProps}
-              className="absolute inset-0 flex flex-col justify-between gap-2.5"
+              className="absolute inset-0 flex flex-col justify-between gap-2.5 px-4 pb-5 pt-1"
             >
               {/* Compact Header Strip */}
               <div className="ios-card flex items-center gap-3 rounded-[20px] p-2.5">

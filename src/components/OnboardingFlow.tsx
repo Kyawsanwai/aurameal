@@ -147,14 +147,14 @@ export function OnboardingFlow({
 
   return (
     <div
-      className="flex h-[100dvh] max-h-[100dvh] flex-col justify-between overflow-hidden px-5 text-[#2B2320]"
+      className="flex h-[100dvh] max-h-[100dvh] flex-col justify-between overflow-hidden text-[#2B2320]"
       style={{
         paddingTop: "max(1.25rem, var(--sat))",
         paddingBottom: "max(1.5rem, var(--sab))",
       }}
     >
       {/* Header + 4-step Peach Coral progress bar */}
-      <div className="mx-auto w-full max-w-md shrink-0 space-y-3">
+      <div className="mx-auto w-full max-w-md shrink-0 space-y-3 px-5">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Sparkles className="h-4 w-4 text-[#EE7A5A]" />
@@ -204,7 +204,7 @@ export function OnboardingFlow({
                 duration: reduce ? 0.12 : 0.24,
                 ease: [0.32, 0.72, 0, 1],
               }}
-              className="absolute inset-0 flex flex-col items-center justify-center text-center"
+              className="absolute inset-0 flex flex-col items-center justify-center px-5 text-center"
             >
               <div className="w-full pb-4">
                 <SculptHero variant="onboarding" />
@@ -242,7 +242,7 @@ export function OnboardingFlow({
                 duration: reduce ? 0.12 : 0.24,
                 ease: [0.32, 0.72, 0, 1],
               }}
-              className="absolute inset-0 flex flex-col justify-center gap-3.5"
+              className="absolute inset-0 flex flex-col justify-center gap-3.5 px-5"
             >
               <div>
                 <h1 className="text-[26px] font-semibold leading-[1.1] tracking-[-0.03em] text-[#2B2320]">
@@ -391,7 +391,7 @@ export function OnboardingFlow({
                 duration: reduce ? 0.12 : 0.24,
                 ease: [0.32, 0.72, 0, 1],
               }}
-              className="absolute inset-0 flex flex-col justify-center gap-2.5"
+              className="absolute inset-0 flex flex-col justify-center gap-2.5 px-5"
             >
               <div className="flex items-center gap-3">
                 <BalanceCrest size={44} />
@@ -565,7 +565,7 @@ export function OnboardingFlow({
                 duration: reduce ? 0.12 : 0.24,
                 ease: [0.32, 0.72, 0, 1],
               }}
-              className="absolute inset-0 flex flex-col justify-center gap-3.5"
+              className="absolute inset-0 flex flex-col justify-center gap-3.5 px-5"
             >
               <div>
                 <div className="flex items-center gap-2">
@@ -659,7 +659,7 @@ export function OnboardingFlow({
       </div>
 
       {/* Footer navigation buttons */}
-      <div className="mx-auto w-full max-w-md shrink-0 space-y-2.5 pt-2">
+      <div className="mx-auto w-full max-w-md shrink-0 space-y-2.5 px-5 pt-2">
         {step < 3 ? (
           <div className="flex items-center gap-3">
             {step > 0 && (

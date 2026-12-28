@@ -892,7 +892,7 @@ export default function App() {
         style={{
           borderRadius: 0,
           paddingTop: "var(--sat)",
-          paddingBottom: "calc(76px + var(--sab))",
+          paddingBottom: "calc(64px + var(--sab))",
           transformOrigin: "top center",
         }}
         className="flex h-full w-full flex-col overflow-hidden"
@@ -924,7 +924,7 @@ export default function App() {
                 stroke="rgba(59,163,232,0.18)"
                 strokeWidth="2.5"
               />
-              <circle
+              <motion.circle
                 cx="20"
                 cy="20"
                 r={WATER_RING_RADIUS}
@@ -933,7 +933,11 @@ export default function App() {
                 strokeWidth="2.5"
                 strokeLinecap="round"
                 strokeDasharray={WATER_RING_CIRC}
-                strokeDashoffset={WATER_RING_CIRC * (1 - waterRatio)}
+                initial={{ strokeDashoffset: WATER_RING_CIRC }}
+                animate={{ strokeDashoffset: WATER_RING_CIRC * (1 - waterRatio) }}
+                transition={
+                  reduce ? { duration: 0 } : { type: "spring", duration: 0.65, bounce: 0.08 }
+                }
               />
             </svg>
             <Droplets className="relative z-10 h-4 w-4" />
