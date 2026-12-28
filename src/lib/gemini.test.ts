@@ -102,6 +102,27 @@ describe("gemini vision client", () => {
     expect(prompt).toContain("Restaurant");
     expect(prompt).toContain("With Broth/Sauce");
     expect(prompt).toContain("drank half the broth");
+    expect(prompt).not.toContain("User body & daily plan:");
+  });
+
+  it("appends user body profile and daily targets when supplied to buildAnalysisPrompt", () => {
+    const prompt = buildAnalysisPrompt(
+      ["Homemade"],
+      "",
+      {
+        sex: "male",
+        age: 26,
+        heightCm: 175,
+        weightKg: 75,
+        unitSystem: "metric",
+        activity: "moderate",
+        goal: "debloat_cut",
+      },
+      { calories: 2150, protein: 150, sodium: 1600, potassium: 4000 },
+    );
+    expect(prompt).toContain("User body & daily plan:");
+    expect(prompt).toContain("male, 26y, 175cm, 75kg, goal=debloat_cut");
+    expect(prompt).toContain("2150 kcal, 150g protein, 1600mg sodium cap, 4000mg potassium");
   });
 
   it("sends API key via x-goog-api-key header with strict responseSchema", async () => {

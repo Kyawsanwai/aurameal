@@ -1,5 +1,5 @@
 import { ChevronRight } from "lucide-react";
-import { motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useMemo, useState } from "react";
 import {
   LineChart,
@@ -58,56 +58,45 @@ export function HistoryTab({
     label: string;
     subtitle: string;
     series: LineChartSeries[];
+    domain?: [number, number];
     formatValue: (v: number) => string;
     formatTick: (v: number) => string;
   } => {
     if (metric === "sodium") {
+      const values = days.map((d) => d.totals.sodium);
+      const hasData = values.some((v) => v > 0);
       return {
         label: "Sodium trend",
         subtitle: `Cap ${targets.sodium.toLocaleString("en-US")} mg`,
-        series: [
-          {
-            id: "metric",
-            name: "Sodium",
-            color: "#FF9F0A",
-            values: days.map((d) => d.totals.sodium),
-          },
-        ],
+        series: [{ id: "metric", name: "Sodium", color: "#FF9F0A", values }],
+        domain: hasData ? undefined : [0, targets.sodium],
         formatValue: (v) => `${Math.round(v)} mg`,
         formatTick: (v) => (v >= 1000 ? `${(v / 1000).toFixed(1)}k` : `${Math.round(v)}`),
       };
     }
     if (metric === "nak") {
+      const values = days.map((d) =>
+        d.totals.potassium > 0
+          ? Number((d.totals.sodium / d.totals.potassium).toFixed(2))
+          : 0,
+      );
+      const hasData = values.some((v) => v > 0);
       return {
         label: "Na:K ratio trend",
         subtitle: "Ideal < 0.6",
-        series: [
-          {
-            id: "metric",
-            name: "Na:K",
-            color: "#30D158",
-            values: days.map((d) =>
-              d.totals.potassium > 0
-                ? Number((d.totals.sodium / d.totals.potassium).toFixed(2))
-                : 0,
-            ),
-          },
-        ],
+        series: [{ id: "metric", name: "Na:K", color: "#64D2FF", values }],
+        domain: hasData ? undefined : [0, 1],
         formatValue: (v) => v.toFixed(2),
         formatTick: (v) => v.toFixed(1),
       };
     }
+    const values = days.map((d) => d.totals.calories);
+    const hasData = values.some((v) => v > 0);
     return {
       label: "Calories trend",
       subtitle: `Goal ${targets.calories.toLocaleString("en-US")} kcal`,
-      series: [
-        {
-          id: "metric",
-          name: "Calories",
-          color: "#64D2FF",
-          values: days.map((d) => d.totals.calories),
-        },
-      ],
+      series: [{ id: "metric", name: "Calories", color: "#34D399", values }],
+      domain: hasData ? undefined : [0, targets.calories],
       formatValue: (v) => `${Math.round(v)} kcal`,
       formatTick: (v) => (v >= 1000 ? `${(v / 1000).toFixed(1)}k` : `${Math.round(v)}`),
     };
@@ -169,6 +158,7 @@ export function HistoryTab({
             categories={categories}
             variant="area"
             curve="monotone"
+            domain={chartConfig.domain}
             label={chartConfig.label}
             formatValue={chartConfig.formatValue}
             formatTick={chartConfig.formatTick}
@@ -261,31 +251,48 @@ export function HistoryTab({
             </Badge>
           </div>
 
-          <div className="grid grid-cols-4 gap-2 text-center tabular-nums">
-            <div className="rounded-xl bg-white/[0.04] py-2">
-              <p className="text-[10px] text-[#8E8E93]">Kcal</p>
-              <p className="text-xs font-semibold text-white">
-                {formatWhole(activeDay.totals.calories)}
-              </p>
-            </div>
-            <div className="rounded-xl bg-white/[0.04] py-2">
-              <p className="text-[10px] text-[#8E8E93]">Protein</p>
-              <p className="text-xs font-semibold text-[#64D2FF]">
-                {formatGram(activeDay.totals.protein)}g
-              </p>
-            </div>
-            <div className="rounded-xl bg-white/[0.04] py-2">
-              <p className="text-[10px] text-[#8E8E93]">Sodium</p>
-              <p className="text-xs font-semibold text-[#FF9F0A]">
-                {formatWhole(activeDay.totals.sodium)}
-              </p>
-            </div>
-            <div className="rounded-xl bg-white/[0.04] py-2">
-              <p className="text-[10px] text-[#8E8E93]">Potass.</p>
-              <p className="text-xs font-semibold text-[#30D158]">
-                {formatWhole(activeDay.totals.potassium)}
-              </p>
-            </div>
+          <div className="relative min-h-[56px] overflow-hidden">
+            <AnimatePresence mode="wait" initial={false}>
+              <motion.div
+                key={activeDay.dateKey}
+                initial={{
+                  opacity: 0,
+                  transform: reduce ? "translateY(0px)" : "translateY(4px)",
+                }}
+                animate={{ opacity: 1, transform: "translateY(0px)" }}
+                exit={{
+                  opacity: 0,
+                  transform: reduce ? "translateY(0px)" : "translateY(-4px)",
+                }}
+                transition={{ duration: reduce ? 0.08 : 0.16, ease: [0.23, 1, 0.32, 1] }}
+                className="grid grid-cols-4 gap-2 text-center tabular-nums"
+              >
+                <div className="rounded-xl bg-white/[0.04] py-2">
+                  <p className="text-[10px] text-[#8E8E93]">Kcal</p>
+                  <p className="text-xs font-semibold text-white">
+                    {formatWhole(activeDay.totals.calories)}
+                  </p>
+                </div>
+                <div className="rounded-xl bg-white/[0.04] py-2">
+                  <p className="text-[10px] text-[#8E8E93]">Protein</p>
+                  <p className="text-xs font-semibold text-[#34D399]">
+                    {formatGram(activeDay.totals.protein)}g
+                  </p>
+                </div>
+                <div className="rounded-xl bg-white/[0.04] py-2">
+                  <p className="text-[10px] text-[#8E8E93]">Sodium</p>
+                  <p className="text-xs font-semibold text-[#FF9F0A]">
+                    {formatWhole(activeDay.totals.sodium)}
+                  </p>
+                </div>
+                <div className="rounded-xl bg-white/[0.04] py-2">
+                  <p className="text-[10px] text-[#8E8E93]">Potass.</p>
+                  <p className="text-xs font-semibold text-[#30D158]">
+                    {formatWhole(activeDay.totals.potassium)}
+                  </p>
+                </div>
+              </motion.div>
+            </AnimatePresence>
           </div>
 
           <button

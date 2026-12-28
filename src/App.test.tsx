@@ -223,13 +223,14 @@ function seedApp(
 }
 
 describe("SculptScan non-scroll iOS App shell", () => {
-  it("transitions from 3-step onboarding into react-joyride guided tour and persists completion", async () => {
+  it("transitions from 4-step onboarding into react-joyride guided tour and persists completion", async () => {
     const user = userEvent.setup();
     render(<App />);
 
     await screen.findByText(/De-bloat & lean out/i);
     await user.click(screen.getByRole("button", { name: /continue/i }));
-    await user.click(await screen.findByRole("button", { name: /continue/i }));
+    await user.click(screen.getByRole("button", { name: /continue/i }));
+    await user.click(screen.getByRole("button", { name: /continue/i }));
     await user.click(await screen.findByRole("button", { name: /skip key for now/i }));
 
     const tour = await screen.findByTestId("guided-tour");
@@ -245,6 +246,7 @@ describe("SculptScan non-scroll iOS App shell", () => {
     await user.click(screen.getByRole("button", { name: /open settings/i }));
     await user.click(await screen.findByRole("button", { name: /replay guided tour/i }));
     expect(await screen.findByTestId("guided-tour")).toBeInTheDocument();
+    expect(saved.userProfile).toMatchObject({ sex: "male", heightCm: 175, weightKg: 75 });
   });
 
   it("unmounts PlasmaOrb across Today and History tabs and navigates back from EmptyState CTA", async () => {

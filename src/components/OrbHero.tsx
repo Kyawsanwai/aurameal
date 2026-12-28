@@ -1,5 +1,8 @@
-import { Component, useEffect, useState, type ReactNode } from "react";
+import { Component, createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { PlasmaOrb, type PlasmaOrbState } from "./drops/plasma-orb/plasma-orb";
+
+/** Propagates live visibility through exiting AnimatePresence subtrees so WebGL2 unmounts synchronously. */
+export const OrbActiveContext = createContext(true);
 
 class OrbErrorBoundary extends Component<
   { fallback: ReactNode; children: ReactNode },
@@ -43,19 +46,27 @@ function usePrefersReducedMotion(): boolean {
 export interface OrbHeroProps {
   state?: PlasmaOrbState;
   size?: number;
+  active?: boolean;
   className?: string;
 }
 
-export function OrbHero({ state = "idle", size = 160, className }: OrbHeroProps) {
+export function OrbHero({
+  state = "idle",
+  size = 160,
+  active = true,
+  className,
+}: OrbHeroProps) {
+  const contextActive = useContext(OrbActiveContext);
+  const isActive = active && contextActive;
   const reducedMotion = usePrefersReducedMotion();
   const [webgl2Ready] = useState(() => detectWebGL2());
 
   const glowColor =
     state === "error"
-      ? "rgba(244, 63, 94, 0.55)"
+      ? "rgba(255, 69, 58, 0.52)"
       : state === "thinking"
-        ? "rgba(129, 140, 248, 0.65)"
-        : "rgba(56, 189, 248, 0.55)";
+        ? "rgba(14, 165, 233, 0.58)"
+        : "rgba(52, 211, 153, 0.52)";
 
   const fallback = (
     <div
@@ -63,11 +74,11 @@ export function OrbHero({ state = "idle", size = 160, className }: OrbHeroProps)
       aria-hidden="true"
       className="orb-fallback-pulse relative flex h-full w-full items-center justify-center rounded-full"
       style={{
-        background: `radial-gradient(circle at 38% 34%, ${glowColor} 0%, rgba(129, 140, 248, 0.22) 48%, rgba(9, 10, 15, 0) 76%)`,
-        boxShadow: `inset 0 0 28px ${glowColor}, 0 0 36px rgba(56, 189, 248, 0.18)`,
+        background: `radial-gradient(circle at 38% 34%, ${glowColor} 0%, rgba(14, 165, 233, 0.2) 48%, rgba(0, 0, 0, 0) 76%)`,
+        boxShadow: `inset 0 0 28px ${glowColor}, 0 0 36px rgba(52, 211, 153, 0.16)`,
       }}
     >
-      <div className="h-14 w-14 rounded-full bg-white/10 blur-md" />
+      <div className="h-14 w-14 rounded-full bg-[#A7F3D0]/12 blur-md" />
     </div>
   );
 
@@ -78,7 +89,7 @@ export function OrbHero({ state = "idle", size = 160, className }: OrbHeroProps)
         .join(" ")}
       style={{ width: size, height: size }}
     >
-      {reducedMotion || !webgl2Ready ? (
+      {!isActive || reducedMotion || !webgl2Ready ? (
         fallback
       ) : (
         <OrbErrorBoundary fallback={fallback}>
@@ -86,10 +97,10 @@ export function OrbHero({ state = "idle", size = 160, className }: OrbHeroProps)
             state={state}
             size={0.74}
             detail="balanced"
-            background="#090A0F"
-            rim="#38BDF8"
-            plasma="#818CF8"
-            accent="#34D399"
+            background="#000000"
+            rim="#34D399"
+            plasma="#0EA5E9"
+            accent="#A7F3D0"
             interactive
           />
         </OrbErrorBoundary>

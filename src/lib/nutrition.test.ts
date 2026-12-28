@@ -1,16 +1,27 @@
 import { describe, expect, it } from "vitest";
 import {
   clampGrams,
+  clampUserProfile,
+  cmToFtIn,
   computeDailyTotals,
   computeMacroCalorieSplit,
   computeMealTotals,
   computeNaKRatio,
+  calculateRecommendedTargets,
   formatGram,
   formatWhole,
+  ftInToCm,
   getSodiumStatus,
+  kgToLb,
+  lbToKg,
   scaleIngredient,
 } from "./nutrition";
-import type { IngredientItem, LoggedMeal, MacroTotals } from "../types/nutrition";
+import {
+  DEFAULT_USER_PROFILE,
+  type IngredientItem,
+  type LoggedMeal,
+  type MacroTotals,
+} from "../types/nutrition";
 
 const baseChicken: IngredientItem = {
   id: "ing-1",
@@ -196,5 +207,112 @@ describe("nutrition math engine", () => {
     expect(formatWhole(165.6)).toBe("166");
     expect(formatGram(12.0)).toBe("12");
     expect(formatGram(12.34)).toBe("12.3");
+  });
+
+  it("converts metric and imperial height and weight values accurately", () => {
+    expect(cmToFtIn(175)).toEqual({ feet: 5, inches: 9 });
+    expect(cmToFtIn(183)).toEqual({ feet: 6, inches: 0 });
+    expect(ftInToCm(5, 9)).toBe(175);
+    expect(ftInToCm(6, 0)).toBe(183);
+    expect(kgToLb(75)).toBe(165);
+    expect(lbToKg(165)).toBeCloseTo(74.8, 1);
+  });
+
+  it("clamps user profile enums and numeric bounds with safe defaults", () => {
+    expect(clampUserProfile(null)).toEqual(DEFAULT_USER_PROFILE);
+    expect(
+      clampUserProfile({
+        sex: "invalid" as "male",
+        unitSystem: "invalid" as "metric",
+        activity: "extreme" as "active",
+        goal: "bulk" as "maintain",
+        age: 5,
+        heightCm: 300,
+        weightKg: 10.44,
+      }),
+    ).toEqual({
+      sex: DEFAULT_USER_PROFILE.sex,
+      unitSystem: DEFAULT_USER_PROFILE.unitSystem,
+      activity: DEFAULT_USER_PROFILE.activity,
+      goal: DEFAULT_USER_PROFILE.goal,
+      age: 14,
+      heightCm: 230,
+      weightKg: 35,
+    });
+    expect(clampUserProfile({ weightKg: 72.36 }).weightKg).toBe(72.4);
+  });
+
+  it("calculates Mifflin-St Jeor targets across sex, activity, safe floors, BMI protein cap, and goals", () => {
+    const maleModerate = calculateRecommendedTargets({
+      sex: "male",
+      age: 26,
+      heightCm: 175,
+      weightKg: 75,
+      unitSystem: "metric",
+      activity: "moderate",
+      goal: "debloat_cut",
+    });
+    // BMR = 750 + 1093.75 - 130 + 5 = 1719; TDEE = round(1719 * 1.55) = 2664; cut -500 = 2164 -> 2150
+    expect(maleModerate.bmr).toBe(1719);
+    expect(maleModerate.tdee).toBe(2664);
+    expect(maleModerate.bmi).toBeCloseTo(24.5, 1);
+    expect(maleModerate.targets.calories).toBe(2150);
+    expect(maleModerate.deficitKcal).toBe(514);
+    expect(maleModerate.targets.protein).toBe(150);
+    expect(maleModerate.targets.sodium).toBe(1600);
+    expect(maleModerate.targets.potassium).toBe(4000);
+    expect(maleModerate.goalLabel).toBe("De-Bloat Cut");
+
+    const femaleSmallFloor = calculateRecommendedTargets({
+      sex: "female",
+      age: 35,
+      heightCm: 155,
+      weightKg: 48,
+      unitSystem: "metric",
+      activity: "sedentary",
+      goal: "debloat_cut",
+    });
+    expect(femaleSmallFloor.targets.calories).toBe(1200);
+    expect(femaleSmallFloor.targets.sodium).toBe(1600);
+    expect(femaleSmallFloor.targets.potassium).toBe(3400);
+
+    const maleSmallFloor = calculateRecommendedTargets({
+      sex: "male",
+      age: 50,
+      heightCm: 160,
+      weightKg: 52,
+      unitSystem: "metric",
+      activity: "sedentary",
+      goal: "debloat_cut",
+    });
+    expect(maleSmallFloor.targets.calories).toBe(1500);
+
+    const activeMaintain = calculateRecommendedTargets({
+      sex: "male",
+      age: 26,
+      heightCm: 180,
+      weightKg: 75,
+      unitSystem: "metric",
+      activity: "active",
+      goal: "maintain",
+    });
+    expect(activeMaintain.deficitKcal).toBe(0);
+    expect(activeMaintain.targets.sodium).toBe(2200);
+    expect(activeMaintain.targets.potassium).toBe(4200);
+    expect(activeMaintain.rationale).toContain("Maintenance");
+
+    // High BMI uses adjusted body weight for protein so recommendations stay realistic
+    const highBmi = calculateRecommendedTargets({
+      sex: "male",
+      age: 30,
+      heightCm: 170,
+      weightKg: 130,
+      unitSystem: "metric",
+      activity: "light",
+      goal: "lean_cut",
+    });
+    // refKg = 25 * 2.89 = 72.25; eff = 72.25 + (130 - 72.25)*0.35 = 92.46; *2.0 = 184.9 -> 185g (not 240g)
+    expect(highBmi.targets.protein).toBe(185);
+    expect(highBmi.targets.sodium).toBe(1800);
   });
 });

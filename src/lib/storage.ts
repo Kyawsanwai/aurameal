@@ -9,8 +9,9 @@ import {
   type DailyTargets,
   type LoggedMeal,
   type MacroTotals,
+  type UserProfile,
 } from "../types/nutrition";
-import { computeDailyTotals } from "./nutrition";
+import { clampUserProfile, computeDailyTotals } from "./nutrition";
 
 export interface DayHistoryEntry {
   dateKey: string;
@@ -129,7 +130,7 @@ function parseJsonObject(raw: string | null): Record<string, unknown> | null {
 
 export async function loadSettings(adapter: StorageAdapter = getDefaultAdapter()): Promise<AppSettings> {
   const obj = parseJsonObject(await adapter.get(SETTINGS_KEY));
-  if (!obj) return { ...DEFAULT_SETTINGS };
+  if (!obj) return { ...DEFAULT_SETTINGS, userProfile: { ...DEFAULT_SETTINGS.userProfile } };
   return {
     apiKey: typeof obj.apiKey === "string" ? obj.apiKey : "",
     model:
@@ -139,6 +140,7 @@ export async function loadSettings(adapter: StorageAdapter = getDefaultAdapter()
     onboardingCompleted: Boolean(obj.onboardingCompleted),
     tourCompleted: Boolean(obj.tourCompleted),
     soundEnabled: typeof obj.soundEnabled === "boolean" ? obj.soundEnabled : true,
+    userProfile: clampUserProfile(obj.userProfile as Partial<UserProfile> | undefined),
   };
 }
 
@@ -152,6 +154,7 @@ export async function saveSettings(
     onboardingCompleted: Boolean(settings.onboardingCompleted),
     tourCompleted: Boolean(settings.tourCompleted),
     soundEnabled: settings.soundEnabled !== false,
+    userProfile: clampUserProfile(settings.userProfile),
   };
   await adapter.set(SETTINGS_KEY, JSON.stringify(normalized));
 }

@@ -1,8 +1,5 @@
 import {
   AlertCircle,
-  BarChart3,
-  CalendarDays,
-  Camera,
   Check,
   Settings,
   Trash2,
@@ -17,24 +14,21 @@ import {
   DynamicIslandView,
 } from "@/components/motion/dynamic-island";
 import {
-  ExpandableTabs,
-  type ExpandableTabsItem,
-} from "@/components/motion/expandable-tabs";
-import {
   SwipeableList,
   type SwipeableListItem,
 } from "@/components/motion/swipeable-list";
 import { Button } from "@/components/ui/button";
-import { EmptyState } from "@/components/ui/empty-state";
+import { EmptyBowlArt } from "@/components/EmptyBowlArt";
+import { FloatingDock, type DockTab } from "@/components/FloatingDock";
 import { GuidedTour } from "@/components/GuidedTour";
 import { HistoryTab } from "@/components/HistoryTab";
 import { IosSheet } from "@/components/IosSheet";
-import { OnboardingFlow } from "@/components/OnboardingFlow";
+import { OnboardingFlow, type OnboardingStep } from "@/components/OnboardingFlow";
+import { OrbActiveContext } from "@/components/OrbHero";
 import { ScanTab, type ScanSheetType, type ScanStage } from "@/components/ScanTab";
 import { SettingsDialog } from "@/components/SettingsDialog";
 import { TodayTab } from "@/components/TodayTab";
 import {
-  feedbackSelect,
   feedbackSuccess,
   feedbackTap,
   setFeedbackSoundEnabled,
@@ -78,7 +72,13 @@ import {
   type MealAnalysis,
 } from "@/types/nutrition";
 
-type ActiveTab = "scan" | "today" | "history";
+type ActiveTab = DockTab;
+
+const TAB_ORDER: Record<ActiveTab, number> = {
+  scan: 0,
+  today: 1,
+  history: 2,
+};
 
 export default function App() {
   const reduce = useReducedMotion() ?? false;
@@ -90,10 +90,20 @@ export default function App() {
   const [historyDays, setHistoryDays] = useState<DayHistoryEntry[]>([]);
   const [selectedHistoryDate, setSelectedHistoryDate] = useState(() => getLocalDateKey());
 
-  const [onboardingStep, setOnboardingStep] = useState<0 | 1 | 2>(0);
+  const [onboardingStep, setOnboardingStep] = useState<OnboardingStep>(0);
   const [replayingOnboarding, setReplayingOnboarding] = useState(false);
   const [tourOpen, setTourOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<ActiveTab>("scan");
+  const [tabDirection, setTabDirection] = useState<1 | -1>(1);
+
+  const handleTabChange = useCallback(
+    (next: ActiveTab) => {
+      if (next === activeTab) return;
+      setTabDirection(TAB_ORDER[next] >= TAB_ORDER[activeTab] ? 1 : -1);
+      setActiveTab(next);
+    },
+    [activeTab],
+  );
 
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [focusApiKey, setFocusApiKey] = useState(false);
@@ -301,6 +311,8 @@ export default function App() {
         imageBase64: photo.analysisBase64,
         contextTags,
         note,
+        userProfile: settings.userProfile,
+        targets,
         signal: controller.signal,
         onRetry: (attempt, max) => setRetryStatus(`${attempt}/${max}`),
       });
@@ -326,7 +338,7 @@ export default function App() {
         abortRef.current = null;
       }
     }
-  }, [contextTags, flashIsland, note, photo, settings.apiKey, settings.model]);
+  }, [contextTags, flashIsland, note, photo, settings.apiKey, settings.model, settings.userProfile, targets]);
 
   const handleEditIngredient = useCallback((itemId: string, nextGrams: number) => {
     setItems((prev) => prev.map((it) => (it.id === itemId ? scaleIngredient(it, nextGrams) : it)));
@@ -448,7 +460,7 @@ export default function App() {
     void registerBackButtonHandler(() => {
       if (showOnboarding) {
         if (onboardingStep > 0) {
-          setOnboardingStep((s) => (s - 1) as 0 | 1 | 2);
+          setOnboardingStep((s) => (s - 1) as OnboardingStep);
           return true;
         }
         return false;
@@ -478,7 +490,7 @@ export default function App() {
         return true;
       }
       if (activeTab !== "scan") {
-        setActiveTab("scan");
+        handleTabChange("scan");
         return true;
       }
       if (stage === "analyzing") {
@@ -508,6 +520,7 @@ export default function App() {
     handleCancelAnalyze,
     handleFinishTour,
     handleRescan,
+    handleTabChange,
     lightboxOpen,
     mealsSheetDateKey,
     onboardingStep,
@@ -619,27 +632,6 @@ export default function App() {
     };
   });
 
-  const navItems: ExpandableTabsItem[] = [
-    {
-      id: "scan",
-      label: "Scan",
-      icon: <Camera className="h-4 w-4" />,
-      content: <span className="sr-only">Scan tab</span>,
-    },
-    {
-      id: "today",
-      label: "Today",
-      icon: <CalendarDays className="h-4 w-4" />,
-      content: <span className="sr-only">Today tab</span>,
-    },
-    {
-      id: "history",
-      label: "History",
-      icon: <BarChart3 className="h-4 w-4" />,
-      content: <span className="sr-only">History tab</span>,
-    },
-  ];
-
   if (!hydrated) {
     return (
       <main className="flex h-[100dvh] items-center justify-center bg-black text-[#8E8E93]">
@@ -702,7 +694,7 @@ export default function App() {
                   <span>{formatWhole(dailyTotals.sodium)}mg Na</span>
                 </div>
               }
-              className="ios-glass text-white shadow-black/60"
+              className="ios-glass border border-white/14 !bg-[#18181B]/90 !text-white shadow-black/60"
             >
               <DynamicIslandView id="analyzing" className="px-4 py-2">
                 <div className="flex items-center gap-2.5 text-xs font-medium text-white">
@@ -753,80 +745,110 @@ export default function App() {
           </button>
         </header>
 
-        <main className="flex min-h-0 flex-1 flex-col overflow-hidden">
-          {/* Keep ScanTab outside AnimatePresence when activeTab === scan & stage === ready so OrbHero unmounts synchronously */}
-          {activeTab === "scan" && (
-            <ScanTab
-              stage={stage}
-              photo={photo}
-              contextTags={contextTags}
-              note={note}
-              analysis={analysis}
-              items={items}
-              usedRawFallback={usedRawFallback}
-              portion={portion}
-              adjusted={adjusted}
-              retryStatus={retryStatus}
-              showBorderBeam={showBorderBeam}
-              captureError={captureError}
-              todayCalories={dailyTotals.calories}
-              todaySodium={dailyTotals.sodium}
-              targets={targets}
-              lightboxOpen={lightboxOpen}
-              onLightboxChange={setLightboxOpen}
-              activeSheet={scanSheet}
-              onActiveSheetChange={setScanSheet}
-              onPhotoSelected={(processed) => {
-                setPhoto(processed);
-                setStage("staged");
-              }}
-              onCaptureError={setCaptureError}
-              onDiscardPhoto={handleRescan}
-              onContextTagsChange={setContextTags}
-              onNoteChange={setNote}
-              onAnalyze={() => void handleAnalyze()}
-              onCancelAnalyze={handleCancelAnalyze}
-              onPortionChange={(val) => {
-                setPortion(val);
-                setAdjusted(true);
-              }}
-              editingItem={editingIngredient}
-              onEditingItemChange={setEditingIngredient}
-              onEditIngredient={handleEditIngredient}
-              onRemoveIngredient={handleRemoveIngredient}
-              onUndoRemoveIngredient={handleUndoRemoveIngredient}
-              removedIngredientName={removedIngredient?.item.name ?? null}
-              onRescan={handleRescan}
-              onLogMeal={() => void handleLogMeal()}
-            />
-          )}
-
-          <AnimatePresence mode="wait">
+        <main className="relative min-h-0 flex-1 overflow-hidden">
+          <OrbActiveContext.Provider value={activeTab === "scan" && stage === "ready"}>
+            <AnimatePresence initial={false} custom={tabDirection}>
+            {activeTab === "scan" && (
+              <motion.div
+                key="tab-scan"
+                custom={tabDirection}
+                initial={{
+                  opacity: 0,
+                  transform: reduce ? "translateX(0px)" : `translateX(${tabDirection * 24}px)`,
+                }}
+                animate={{ opacity: 1, transform: "translateX(0px)" }}
+                exit={{
+                  opacity: 0,
+                  transform: reduce ? "translateX(0px)" : `translateX(${-tabDirection * 24}px)`,
+                }}
+                transition={{ duration: reduce ? 0.12 : 0.22, ease: [0.32, 0.72, 0, 1] }}
+                className="absolute inset-0 flex flex-col overflow-hidden"
+              >
+                <ScanTab
+                  stage={stage}
+                  orbActive={activeTab === "scan" && stage === "ready"}
+                  photo={photo}
+                  contextTags={contextTags}
+                  note={note}
+                  analysis={analysis}
+                  items={items}
+                  usedRawFallback={usedRawFallback}
+                  portion={portion}
+                  adjusted={adjusted}
+                  retryStatus={retryStatus}
+                  showBorderBeam={showBorderBeam}
+                  captureError={captureError}
+                  todayCalories={dailyTotals.calories}
+                  todaySodium={dailyTotals.sodium}
+                  targets={targets}
+                  lightboxOpen={lightboxOpen}
+                  onLightboxChange={setLightboxOpen}
+                  activeSheet={scanSheet}
+                  onActiveSheetChange={setScanSheet}
+                  onPhotoSelected={(processed) => {
+                    setPhoto(processed);
+                    setStage("staged");
+                  }}
+                  onCaptureError={setCaptureError}
+                  onDiscardPhoto={handleRescan}
+                  onContextTagsChange={setContextTags}
+                  onNoteChange={setNote}
+                  onAnalyze={() => void handleAnalyze()}
+                  onCancelAnalyze={handleCancelAnalyze}
+                  onPortionChange={(val) => {
+                    setPortion(val);
+                    setAdjusted(true);
+                  }}
+                  editingItem={editingIngredient}
+                  onEditingItemChange={setEditingIngredient}
+                  onEditIngredient={handleEditIngredient}
+                  onRemoveIngredient={handleRemoveIngredient}
+                  onUndoRemoveIngredient={handleUndoRemoveIngredient}
+                  removedIngredientName={removedIngredient?.item.name ?? null}
+                  onRescan={handleRescan}
+                  onLogMeal={() => void handleLogMeal()}
+                />
+              </motion.div>
+            )}
             {activeTab === "today" && (
               <motion.div
                 key="tab-today"
-                initial={{ opacity: 0, filter: reduce ? "none" : "blur(2px)" }}
-                animate={{ opacity: 1, filter: "blur(0px)" }}
-                exit={{ opacity: 0 }}
-                transition={{ duration: reduce ? 0.1 : 0.18, ease: [0.23, 1, 0.32, 1] }}
-                className="flex min-h-0 flex-1 flex-col overflow-hidden"
+                custom={tabDirection}
+                initial={{
+                  opacity: 0,
+                  transform: reduce ? "translateX(0px)" : `translateX(${tabDirection * 24}px)`,
+                }}
+                animate={{ opacity: 1, transform: "translateX(0px)" }}
+                exit={{
+                  opacity: 0,
+                  transform: reduce ? "translateX(0px)" : `translateX(${-tabDirection * 24}px)`,
+                }}
+                transition={{ duration: reduce ? 0.12 : 0.22, ease: [0.32, 0.72, 0, 1] }}
+                className="absolute inset-0 flex flex-col overflow-hidden"
               >
                 <TodayTab
                   meals={meals}
                   targets={targets}
                   onOpenMealsSheet={() => setMealsSheetDateKey(dateKey)}
-                  onGoToScan={() => setActiveTab("scan")}
+                  onGoToScan={() => handleTabChange("scan")}
                 />
               </motion.div>
             )}
             {activeTab === "history" && (
               <motion.div
                 key="tab-history"
-                initial={{ opacity: 0, filter: reduce ? "none" : "blur(2px)" }}
-                animate={{ opacity: 1, filter: "blur(0px)" }}
-                exit={{ opacity: 0 }}
-                transition={{ duration: reduce ? 0.1 : 0.18, ease: [0.23, 1, 0.32, 1] }}
-                className="flex min-h-0 flex-1 flex-col overflow-hidden"
+                custom={tabDirection}
+                initial={{
+                  opacity: 0,
+                  transform: reduce ? "translateX(0px)" : `translateX(${tabDirection * 24}px)`,
+                }}
+                animate={{ opacity: 1, transform: "translateX(0px)" }}
+                exit={{
+                  opacity: 0,
+                  transform: reduce ? "translateX(0px)" : `translateX(${-tabDirection * 24}px)`,
+                }}
+                transition={{ duration: reduce ? 0.12 : 0.22, ease: [0.32, 0.72, 0, 1] }}
+                className="absolute inset-0 flex flex-col overflow-hidden"
               >
                 <HistoryTab
                   days={historyDays}
@@ -837,7 +859,8 @@ export default function App() {
                 />
               </motion.div>
             )}
-          </AnimatePresence>
+            </AnimatePresence>
+          </OrbActiveContext.Provider>
         </main>
       </motion.div>
 
@@ -848,23 +871,7 @@ export default function App() {
         style={{ paddingBottom: "var(--sab)" }}
       >
         <div data-tour="nav-tabs" className="pointer-events-auto">
-          <ExpandableTabs
-            items={navItems}
-            value={activeTab}
-            onValueChange={(id) => {
-              if (id === "scan" || id === "today" || id === "history") {
-                if (id !== activeTab) feedbackSelect();
-                setActiveTab(id);
-              }
-            }}
-            classNames={{
-              root: "ios-glass h-[54px] max-h-[54px] min-w-[244px] rounded-full",
-              panel: "pointer-events-none h-0 overflow-hidden p-0",
-              bar: "justify-center gap-2",
-              pill: "bg-[#0A84FF]/24",
-              activeTab: "text-[#64D2FF]",
-            }}
-          />
+          <FloatingDock value={activeTab} onChange={handleTabChange} />
         </div>
       </nav>
 
@@ -901,28 +908,30 @@ export default function App() {
           )}
 
           {activeMealsSheetList.length === 0 ? (
-            <EmptyState
-              title="No meals logged"
-              text={
-                mealsSheetDateKey === dateKey
+            <div className="flex flex-col items-center py-5 text-center">
+              <EmptyBowlArt size={108} className="mb-3" />
+              <h3 className="text-[16px] font-semibold tracking-[-0.02em] text-white">
+                No meals logged
+              </h3>
+              <p className="mt-1 max-w-[230px] text-[13px] leading-[1.4] text-[#8E8E93]">
+                {mealsSheetDateKey === dateKey
                   ? "Scan your first meal to start tracking today."
-                  : "Nothing recorded for this day."
-              }
-              action={
-                mealsSheetDateKey === dateKey ? (
-                  <Button
-                    variant="primary"
-                    size="md"
-                    onClick={() => {
-                      setMealsSheetDateKey(null);
-                      setActiveTab("scan");
-                    }}
-                  >
-                    Scan your first meal
-                  </Button>
-                ) : undefined
-              }
-            />
+                  : "Nothing recorded for this day."}
+              </p>
+              {mealsSheetDateKey === dateKey && (
+                <Button
+                  variant="primary"
+                  size="md"
+                  onClick={() => {
+                    setMealsSheetDateKey(null);
+                    handleTabChange("scan");
+                  }}
+                  className="ios-press mt-4 rounded-full"
+                >
+                  Scan your first meal
+                </Button>
+              )}
+            </div>
           ) : (
             <SwipeableList
               items={activeMealRows}

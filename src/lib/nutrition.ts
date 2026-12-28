@@ -1,5 +1,20 @@
-import type { IngredientItem, LoggedMeal, MacroTotals } from "../types/nutrition";
-import { ZERO_TOTALS } from "../types/nutrition";
+import type {
+  ActivityLevel,
+  BiologicalSex,
+  DailyTargets,
+  DietGoal,
+  IngredientItem,
+  LoggedMeal,
+  MacroTotals,
+  UnitSystem,
+  UserProfile,
+} from "../types/nutrition";
+import {
+  DEFAULT_USER_PROFILE,
+  PROFILE_BOUNDS,
+  TARGET_BOUNDS,
+  ZERO_TOTALS,
+} from "../types/nutrition";
 
 export function clampGrams(grams: number): number {
   if (!Number.isFinite(grams)) return 1;
@@ -131,4 +146,168 @@ export function formatGram(value: number): string {
   const safe = Number.isFinite(value) ? value : 0;
   const rounded = Math.round(safe * 10) / 10;
   return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
+}
+
+export function cmToFtIn(cm: number): { feet: number; inches: number } {
+  const safe = Number.isFinite(cm) ? cm : DEFAULT_USER_PROFILE.heightCm;
+  const totalIn = Math.max(0, Math.round(safe / 2.54));
+  return { feet: Math.floor(totalIn / 12), inches: totalIn % 12 };
+}
+
+export function ftInToCm(feet: number, inches: number): number {
+  const f = Number.isFinite(feet) ? feet : 0;
+  const i = Number.isFinite(inches) ? inches : 0;
+  return Math.round((f * 12 + i) * 2.54);
+}
+
+export function kgToLb(kg: number): number {
+  const safe = Number.isFinite(kg) ? kg : DEFAULT_USER_PROFILE.weightKg;
+  return Math.round(safe * 2.20462);
+}
+
+export function lbToKg(lb: number): number {
+  const safe = Number.isFinite(lb) ? lb : kgToLb(DEFAULT_USER_PROFILE.weightKg);
+  return Math.round((safe / 2.20462) * 10) / 10;
+}
+
+const VALID_SEX: readonly BiologicalSex[] = ["male", "female"];
+const VALID_UNITS: readonly UnitSystem[] = ["metric", "imperial"];
+const VALID_ACTIVITY: readonly ActivityLevel[] = ["sedentary", "light", "moderate", "active"];
+const VALID_GOALS: readonly DietGoal[] = ["debloat_cut", "lean_cut", "maintain"];
+
+function clampProfileNum(value: unknown, fallback: number, min: number, max: number, precision = 0): number {
+  const num = typeof value === "number" ? value : Number(value);
+  if (!Number.isFinite(num)) return fallback;
+  const clamped = Math.min(max, Math.max(min, num));
+  if (precision <= 0) return Math.round(clamped);
+  const factor = 10 ** precision;
+  return Math.round(clamped * factor) / factor;
+}
+
+export function clampUserProfile(input: Partial<UserProfile> | null | undefined): UserProfile {
+  if (!input || typeof input !== "object") return { ...DEFAULT_USER_PROFILE };
+  const sex = VALID_SEX.includes(input.sex as BiologicalSex)
+    ? (input.sex as BiologicalSex)
+    : DEFAULT_USER_PROFILE.sex;
+  const unitSystem = VALID_UNITS.includes(input.unitSystem as UnitSystem)
+    ? (input.unitSystem as UnitSystem)
+    : DEFAULT_USER_PROFILE.unitSystem;
+  const activity = VALID_ACTIVITY.includes(input.activity as ActivityLevel)
+    ? (input.activity as ActivityLevel)
+    : DEFAULT_USER_PROFILE.activity;
+  const goal = VALID_GOALS.includes(input.goal as DietGoal)
+    ? (input.goal as DietGoal)
+    : DEFAULT_USER_PROFILE.goal;
+
+  return {
+    sex,
+    unitSystem,
+    activity,
+    goal,
+    age: clampProfileNum(input.age, DEFAULT_USER_PROFILE.age, PROFILE_BOUNDS.age.min, PROFILE_BOUNDS.age.max),
+    heightCm: clampProfileNum(
+      input.heightCm,
+      DEFAULT_USER_PROFILE.heightCm,
+      PROFILE_BOUNDS.heightCm.min,
+      PROFILE_BOUNDS.heightCm.max,
+    ),
+    weightKg: clampProfileNum(
+      input.weightKg,
+      DEFAULT_USER_PROFILE.weightKg,
+      PROFILE_BOUNDS.weightKg.min,
+      PROFILE_BOUNDS.weightKg.max,
+      1,
+    ),
+  };
+}
+
+export interface DietRecommendation {
+  bmr: number;
+  tdee: number;
+  bmi: number;
+  deficitKcal: number;
+  targets: DailyTargets;
+  goalLabel: string;
+  rationale: string;
+}
+
+const ACTIVITY_MULTIPLIERS: Record<ActivityLevel, number> = {
+  sedentary: 1.2,
+  light: 1.375,
+  moderate: 1.55,
+  active: 1.725,
+};
+
+const GOAL_ADJUSTMENTS: Record<DietGoal, number> = {
+  debloat_cut: -500,
+  lean_cut: -300,
+  maintain: 0,
+};
+
+const GOAL_LABELS: Record<DietGoal, string> = {
+  debloat_cut: "De-Bloat Cut",
+  lean_cut: "Lean Cut",
+  maintain: "Maintain",
+};
+
+export function calculateRecommendedTargets(profile: UserProfile): DietRecommendation {
+  const p = clampUserProfile(profile);
+  const bmr = Math.round(
+    10 * p.weightKg + 6.25 * p.heightCm - 5 * p.age + (p.sex === "male" ? 5 : -161),
+  );
+  const tdee = Math.round(bmr * ACTIVITY_MULTIPLIERS[p.activity]);
+  const floor = p.sex === "male" ? 1500 : 1200;
+  const rawCalories = Math.max(floor, tdee + GOAL_ADJUSTMENTS[p.goal]);
+  const calories = Math.min(
+    TARGET_BOUNDS.calories.max,
+    Math.max(TARGET_BOUNDS.calories.min, Math.round(rawCalories / 50) * 50),
+  );
+  const deficitKcal = p.goal === "maintain" ? 0 : Math.max(0, tdee - calories);
+
+  const heightM = p.heightCm / 100;
+  const bmi = Math.round((p.weightKg / (heightM * heightM)) * 10) / 10;
+  const refKg = 25 * heightM * heightM;
+  const effectiveKg = p.weightKg > refKg ? refKg + (p.weightKg - refKg) * 0.35 : p.weightKg;
+  const proteinFactor = p.goal === "maintain" ? 1.7 : 2.0;
+  const protein = Math.min(
+    TARGET_BOUNDS.protein.max,
+    Math.max(TARGET_BOUNDS.protein.min, Math.min(240, Math.max(60, Math.round((effectiveKg * proteinFactor) / 5) * 5))),
+  );
+
+  const sodium =
+    p.goal === "debloat_cut"
+      ? p.activity === "active"
+        ? 1800
+        : 1600
+      : p.goal === "lean_cut"
+        ? p.activity === "active"
+          ? 2000
+          : 1800
+        : p.activity === "active"
+          ? 2200
+          : 2000;
+
+  const rawPotassium =
+    (p.sex === "male" ? 3800 : 3400) +
+    (p.activity === "active" ? 400 : p.activity === "moderate" ? 200 : 0);
+  const potassium = Math.min(
+    TARGET_BOUNDS.potassium.max,
+    Math.max(TARGET_BOUNDS.potassium.min, Math.round(rawPotassium / 100) * 100),
+  );
+
+  const goalLabel = GOAL_LABELS[p.goal];
+  const rationale =
+    deficitKcal > 0
+      ? `TDEE ${tdee.toLocaleString("en-US")} · −${deficitKcal} kcal/day`
+      : `Maintenance · TDEE ${tdee.toLocaleString("en-US")} kcal`;
+
+  return {
+    bmr,
+    tdee,
+    bmi,
+    deficitKcal,
+    targets: { calories, protein, sodium, potassium },
+    goalLabel,
+    rationale,
+  };
 }

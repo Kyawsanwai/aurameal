@@ -2,9 +2,11 @@ import type {
   BloatRiskLevel,
   ConfidenceLevel,
   ContextTag,
+  DailyTargets,
   IngredientItem,
   MacroTotals,
   MealAnalysis,
+  UserProfile,
 } from "../types/nutrition";
 import { DEFAULT_MODEL } from "../types/nutrition";
 
@@ -101,11 +103,16 @@ export const RESPONSE_SCHEMA = {
   required: ["mealName", "confidence", "items", "totals", "bloatRisk", "bellyFatScore", "smartTweaks"],
 } as const;
 
-export function buildAnalysisPrompt(contextTags: ContextTag[], note: string): string {
+export function buildAnalysisPrompt(
+  contextTags: ContextTag[],
+  note: string,
+  userProfile?: UserProfile,
+  targets?: DailyTargets,
+): string {
   const tagsLine =
     contextTags.length > 0 ? contextTags.join(", ") : "None specified (infer carefully from photo)";
   const noteLine = note.trim() ? note.trim() : "None";
-  return [
+  const lines = [
     "You are SculptScan, a precision nutrition and de-bloat vision analyst.",
     "Analyze the meal photo and estimate realistic macros and electrolytes (especially sodium and potassium for facial water-retention control, plus calories, protein, and fiber for belly-fat loss).",
     `User context tags: ${tagsLine}.`,
@@ -114,7 +121,13 @@ export function buildAnalysisPrompt(contextTags: ContextTag[], note: string): st
     "Scoring rule: bellyFatScore.score MUST be an integer from 1 to 10 where 10 = best fit (lean, high-protein, high-fiber, calorie-deficit friendly) and 1 = worst fit (calorie-dense, refined carbs, heavy oil/sugar).",
     "Provide 2 to 3 concrete, meal-specific smartTweaks.",
     "Return JSON strictly matching the provided schema.",
-  ].join("\n");
+  ];
+  if (userProfile && targets) {
+    lines.push(
+      `User body & daily plan: ${userProfile.sex}, ${userProfile.age}y, ${userProfile.heightCm}cm, ${userProfile.weightKg}kg, goal=${userProfile.goal}; daily targets ${targets.calories} kcal, ${targets.protein}g protein, ${targets.sodium}mg sodium cap, ${targets.potassium}mg potassium. Tailor bellyFatScore and smartTweaks to this plan.`,
+    );
+  }
+  return lines.join("\n");
 }
 
 function nonNegNumber(value: unknown): number {
@@ -366,6 +379,8 @@ export async function analyzeMealWithGemini(params: {
   imageBase64: string;
   contextTags: ContextTag[];
   note: string;
+  userProfile?: UserProfile;
+  targets?: DailyTargets;
   signal?: AbortSignal;
   onRetry?: (attempt: number, max: number) => void;
 }): Promise<MealAnalysis> {
@@ -382,7 +397,14 @@ export async function analyzeMealWithGemini(params: {
     contents: [
       {
         parts: [
-          { text: buildAnalysisPrompt(params.contextTags, params.note) },
+          {
+            text: buildAnalysisPrompt(
+              params.contextTags,
+              params.note,
+              params.userProfile,
+              params.targets,
+            ),
+          },
           {
             inlineData: {
               mimeType: "image/jpeg",

@@ -26,15 +26,15 @@ const IslandContext = createContext<IslandContextValue | null>(null);
 // slots are never scale-distorted.
 const SHELL_SPRING = {
   type: "spring",
-  duration: 0.8,
-  bounce: 0.2,
+  duration: 0.42,
+  bounce: 0.12,
 } as const;
 
 // Content gets a touch more life than the shell.
 const CONTENT_SPRING = {
   type: "spring",
-  duration: 0.8,
-  bounce: 0.35,
+  duration: 0.36,
+  bounce: 0.16,
 } as const;
 
 // Constant radius - never animated. The browser clamps it to half the shell
@@ -149,6 +149,15 @@ export function DynamicIsland({
   const reduce = useReducedMotion();
   const expanded = view !== null;
   const [sizerRef, size] = useContentSize();
+  const hasMeasuredRef = useRef(false);
+  const skipInitialSpring = size !== null && !hasMeasuredRef.current;
+
+  useEffect(() => {
+    if (size !== null) {
+      hasMeasuredRef.current = true;
+    }
+  }, [size]);
+
   const contextValue = useMemo(() => ({ view }), [view]);
 
   return (
@@ -162,14 +171,14 @@ export function DynamicIsland({
             ? { width: size.width, height: size.height }
             : { width: PILL_WIDTH, height: PILL_HEIGHT }
         }
-        transition={reduce ? { duration: 0 } : SHELL_SPRING}
+        transition={reduce || skipInitialSpring ? { duration: 0 } : SHELL_SPRING}
         style={{ borderRadius: RADIUS }}
         // items-start pins content to the top edge while the shell springs, so
         // expansion reads as unfurling downward out of the pill. Top-align the
         // island in its parent (like under a notch) to complete the effect.
         className={cn(
           "relative inline-flex items-start justify-center overflow-hidden",
-          "bg-foreground text-background shadow-2xl",
+          "border border-white/14 bg-[#18181B]/90 text-white shadow-2xl",
           className,
         )}
       >

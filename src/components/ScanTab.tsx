@@ -14,7 +14,7 @@ import {
   Undo2,
   X,
 } from "lucide-react";
-import { motion, useReducedMotion } from "motion/react";
+import { motion, AnimatePresence, useReducedMotion } from "motion/react";
 import { useMemo, useRef, type ChangeEvent } from "react";
 import {
   MorphingLightbox,
@@ -59,6 +59,7 @@ export type ScanSheetType = "ingredients" | "tweaks" | null;
 
 export interface ScanTabProps {
   stage: ScanStage;
+  orbActive?: boolean;
   photo: ProcessedPhoto | null;
   contextTags: ContextTag[];
   note: string;
@@ -99,6 +100,7 @@ const PORTION_TICKS = [0.5, 1, 1.5, 2];
 
 export function ScanTab({
   stage,
+  orbActive = true,
   photo,
   contextTags,
   note,
@@ -267,6 +269,22 @@ export function ScanTab({
     ease: [0.23, 1, 0.32, 1] as const,
   };
 
+  const stageMotionProps = {
+    initial: {
+      opacity: 0,
+      transform: reduce ? "scale(1)" : "scale(0.97) translateY(6px)",
+    },
+    animate: {
+      opacity: 1,
+      transform: "scale(1) translateY(0px)",
+    },
+    exit: {
+      opacity: 0,
+      transform: reduce ? "scale(1)" : "scale(0.98) translateY(-4px)",
+    },
+    transition,
+  };
+
   return (
     <div className="mx-auto flex h-full min-h-0 w-full max-w-md flex-1 flex-col overflow-hidden px-4 pb-2 pt-1">
       <input
@@ -304,64 +322,67 @@ export function ScanTab({
         </div>
       )}
 
-      {/* OrbHero lives outside AnimatePresence so WebGL2 unmounts synchronously */}
-      {stage === "ready" && (
-        <div className="flex flex-1 min-h-0 flex-col items-center justify-between py-2">
-          <div />
-          <div data-tour="orb-scan" className="flex flex-col items-center text-center">
-            <OrbHero state="idle" size={200} />
-            <h1 className="mt-6 text-[30px] font-semibold leading-[1.08] tracking-[-0.03em] text-white">
-              Scan Meal
-            </h1>
-            <p className="mt-1.5 text-[13px] text-[#8E8E93] tabular-nums">
-              {formatWhole(kcalRemaining)} kcal left ·{" "}
-              <span
-                className={
-                  currentSodiumStatus === "exceeded"
-                    ? "text-[#FF453A]"
-                    : currentSodiumStatus === "warning"
-                      ? "text-[#FF9F0A]"
-                      : "text-[#30D158]"
-                }
-              >
-                {currentSodiumStatus === "exceeded"
-                  ? "Na over cap"
-                  : currentSodiumStatus === "warning"
-                    ? "Na near cap"
-                    : "Low Na"}
-              </span>
-            </p>
-          </div>
-
-          <div className="grid w-full grid-cols-2 gap-3 pb-1">
-            <button
-              type="button"
-              onClick={() => void handleCapture("camera")}
-              className="ios-press flex h-12 items-center justify-center gap-2 rounded-full bg-white text-[15px] font-semibold text-black shadow-[0_8px_24px_rgba(255,255,255,0.16)]"
+      <div className="relative min-h-0 flex-1 overflow-hidden">
+        <AnimatePresence initial={false}>
+          {stage === "ready" && (
+            <motion.div
+              key="stage-ready"
+              {...stageMotionProps}
+              className="absolute inset-0 flex flex-col items-center justify-between py-2"
             >
-              <Camera className="h-4 w-4" />
-              Take Photo
-            </button>
-            <button
-              type="button"
-              onClick={() => void handleCapture("gallery")}
-              className="ios-press ios-glass flex h-12 items-center justify-center gap-2 rounded-full text-[15px] font-medium text-white"
-            >
-              <ImagePlus className="h-4 w-4" />
-              Pick Photo
-            </button>
-          </div>
-        </div>
-      )}
+              <div />
+              <div data-tour="orb-scan" className="flex flex-col items-center text-center">
+                <OrbHero state="idle" size={200} active={orbActive && stage === "ready"} />
+                <h1 className="mt-6 text-[30px] font-semibold leading-[1.08] tracking-[-0.03em] text-white">
+                  Scan Meal
+                </h1>
+                <p className="mt-1.5 text-[13px] text-[#8E8E93] tabular-nums">
+                  {formatWhole(kcalRemaining)} kcal left ·{" "}
+                  <span
+                    className={
+                      currentSodiumStatus === "exceeded"
+                        ? "text-[#FF453A]"
+                        : currentSodiumStatus === "warning"
+                          ? "text-[#FF9F0A]"
+                          : "text-[#34D399]"
+                    }
+                  >
+                    {currentSodiumStatus === "exceeded"
+                      ? "Na over cap"
+                      : currentSodiumStatus === "warning"
+                        ? "Na near cap"
+                        : "Low Na"}
+                  </span>
+                </p>
+              </div>
 
-      {(stage === "staged" || stage === "analyzing") && photo && (
-        <motion.div
-          key="stage-photo"
-          initial={{ opacity: 0, scale: reduce ? 1 : 0.98 }}
-          animate={{ opacity: 1, scale: 1 }}
-          transition={transition}
-          className="flex min-h-0 flex-1 flex-col gap-3"
-        >
+              <div className="grid w-full grid-cols-2 gap-3 pb-1">
+                <button
+                  type="button"
+                  onClick={() => void handleCapture("camera")}
+                  className="ios-press flex h-12 items-center justify-center gap-2 rounded-full bg-white text-[15px] font-semibold text-black shadow-[0_8px_24px_rgba(255,255,255,0.14)]"
+                >
+                  <Camera className="h-4 w-4" />
+                  Take Photo
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleCapture("gallery")}
+                  className="ios-press ios-glass flex h-12 items-center justify-center gap-2 rounded-full text-[15px] font-medium text-white"
+                >
+                  <ImagePlus className="h-4 w-4" />
+                  Pick Photo
+                </button>
+              </div>
+            </motion.div>
+          )}
+
+          {(stage === "staged" || stage === "analyzing") && photo && (
+            <motion.div
+              key="stage-photo"
+              {...stageMotionProps}
+              className="absolute inset-0 flex flex-col gap-3"
+            >
             <BorderBeam
               active={stage === "analyzing" && showBorderBeam}
               colorVariant="ocean"
@@ -467,16 +488,14 @@ export function ScanTab({
               </button>
             )}
           </motion.div>
-      )}
+          )}
 
-      {stage === "results" && analysis && mealTotals && (
-        <motion.div
-          key="stage-results"
-          initial={{ opacity: 0, transform: reduce ? "none" : "translateY(10px)" }}
-          animate={{ opacity: 1, transform: "translateY(0px)" }}
-          transition={transition}
-          className="flex min-h-0 flex-1 flex-col justify-between gap-2.5"
-        >
+          {stage === "results" && analysis && mealTotals && (
+            <motion.div
+              key="stage-results"
+              {...stageMotionProps}
+              className="absolute inset-0 flex flex-col justify-between gap-2.5"
+            >
             {/* Compact Header Strip */}
             <div className="ios-card flex items-center gap-3 rounded-[20px] p-2.5">
               {photo && (
@@ -562,13 +581,13 @@ export function ScanTab({
               <div className="mt-4 grid grid-cols-5 gap-1 border-t border-white/8 pt-3 text-center tabular-nums">
                 <div>
                   <p className="text-[10px] text-[#8E8E93]">Protein</p>
-                  <p className="mt-0.5 text-[13px] font-semibold text-[#64D2FF]">
+                  <p className="mt-0.5 text-[13px] font-semibold text-[#34D399]">
                     {formatGram(mealTotals.protein)}g
                   </p>
                 </div>
                 <div>
                   <p className="text-[10px] text-[#8E8E93]">Carbs</p>
-                  <p className="mt-0.5 text-[13px] font-semibold text-[#0A84FF]">
+                  <p className="mt-0.5 text-[13px] font-semibold text-[#64D2FF]">
                     {formatGram(mealTotals.carbs)}g
                   </p>
                 </div>
@@ -607,7 +626,7 @@ export function ScanTab({
                 <span className="text-[11px] font-semibold uppercase tracking-[0.05em] text-[#8E8E93]">
                   Portion
                 </span>
-                <span className="text-sm font-semibold text-[#64D2FF] tabular-nums">
+                <span className="text-sm font-semibold text-[#34D399] tabular-nums">
                   {portion.toFixed(1)}x
                 </span>
               </div>
@@ -656,7 +675,7 @@ export function ScanTab({
                 className="ios-press ios-card flex items-center justify-between rounded-[18px] px-3.5 py-3 text-left"
               >
                 <div className="flex min-w-0 items-center gap-2">
-                  <List className="h-4 w-4 shrink-0 text-[#64D2FF]" />
+                  <List className="h-4 w-4 shrink-0 text-[#34D399]" />
                   <span className="truncate text-[13px] font-medium text-white">
                     Ingredients ({items.length})
                   </span>
@@ -704,7 +723,9 @@ export function ScanTab({
               </Button>
             </div>
           </motion.div>
-      )}
+          )}
+        </AnimatePresence>
+      </div>
 
       {/* Ingredients Sheet */}
       <IosSheet
@@ -728,7 +749,7 @@ export function ScanTab({
                   feedbackTap();
                   onUndoRemoveIngredient();
                 }}
-                className="inline-flex items-center gap-1 font-semibold text-[#64D2FF]"
+                className="inline-flex items-center gap-1 font-semibold text-[#34D399]"
               >
                 <Undo2 className="h-3.5 w-3.5" />
                 Undo

@@ -78,12 +78,44 @@ export interface DailyTargets {
   potassium: number;
 }
 
+export type BiologicalSex = "male" | "female";
+export type UnitSystem = "metric" | "imperial";
+export type ActivityLevel = "sedentary" | "light" | "moderate" | "active";
+export type DietGoal = "debloat_cut" | "lean_cut" | "maintain";
+
+export interface UserProfile {
+  sex: BiologicalSex;
+  age: number;
+  heightCm: number;
+  weightKg: number;
+  unitSystem: UnitSystem;
+  activity: ActivityLevel;
+  goal: DietGoal;
+}
+
+export const PROFILE_BOUNDS = {
+  age: { min: 14, max: 95 },
+  heightCm: { min: 120, max: 230 },
+  weightKg: { min: 35, max: 250 },
+} as const;
+
+export const DEFAULT_USER_PROFILE: UserProfile = {
+  sex: "male",
+  age: 26,
+  heightCm: 175,
+  weightKg: 75,
+  unitSystem: "metric",
+  activity: "moderate",
+  goal: "debloat_cut",
+};
+
 export interface AppSettings {
   apiKey: string;
   model: string;
   onboardingCompleted: boolean;
   tourCompleted: boolean;
   soundEnabled: boolean;
+  userProfile: UserProfile;
 }
 
 export const DEFAULT_TARGETS: DailyTargets = {
@@ -109,6 +141,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   onboardingCompleted: false,
   tourCompleted: false,
   soundEnabled: true,
+  userProfile: { ...DEFAULT_USER_PROFILE },
 };
 
 export const ZERO_TOTALS: MacroTotals = {

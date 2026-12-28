@@ -17,7 +17,12 @@ import {
   TARGETS_KEY,
   type StorageAdapter,
 } from "./storage";
-import { DEFAULT_SETTINGS, DEFAULT_TARGETS, type LoggedMeal } from "../types/nutrition";
+import {
+  DEFAULT_SETTINGS,
+  DEFAULT_TARGETS,
+  DEFAULT_USER_PROFILE,
+  type LoggedMeal,
+} from "../types/nutrition";
 
 function createMemoryAdapter(initial: Record<string, string> = {}): StorageAdapter {
   const store = new Map(Object.entries(initial));
@@ -75,8 +80,17 @@ describe("storage persistence layer", () => {
     );
   });
 
-  it("persists settings including onboardingCompleted, tourCompleted, and soundEnabled flags", async () => {
+  it("persists settings including onboardingCompleted, tourCompleted, soundEnabled, and userProfile", async () => {
     const adapter = createMemoryAdapter();
+    const customProfile = {
+      sex: "female" as const,
+      age: 29,
+      heightCm: 165,
+      weightKg: 60.5,
+      unitSystem: "imperial" as const,
+      activity: "light" as const,
+      goal: "lean_cut" as const,
+    };
     await saveSettings(
       {
         apiKey: "test-key",
@@ -84,6 +98,7 @@ describe("storage persistence layer", () => {
         onboardingCompleted: true,
         tourCompleted: true,
         soundEnabled: false,
+        userProfile: customProfile,
       },
       adapter,
     );
@@ -93,9 +108,10 @@ describe("storage persistence layer", () => {
       onboardingCompleted: true,
       tourCompleted: true,
       soundEnabled: false,
+      userProfile: customProfile,
     });
 
-    // Legacy settings without soundEnabled default to true
+    // Legacy settings without soundEnabled or userProfile default cleanly
     const legacy = createMemoryAdapter({
       [SETTINGS_KEY]: JSON.stringify({
         apiKey: "k",
@@ -104,7 +120,9 @@ describe("storage persistence layer", () => {
         tourCompleted: true,
       }),
     });
-    expect((await loadSettings(legacy)).soundEnabled).toBe(true);
+    const loadedLegacy = await loadSettings(legacy);
+    expect(loadedLegacy.soundEnabled).toBe(true);
+    expect(loadedLegacy.userProfile).toEqual(DEFAULT_USER_PROFILE);
   });
 
   it("returns 7 recent local date keys oldest-to-newest and aggregates DayHistoryEntry totals", async () => {
