@@ -1,7 +1,31 @@
-import { AnimatePresence, motion, useMotionValue, useReducedMotion, useSpring } from "motion/react";
-import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
-import { feedbackSelect } from "@/lib/feedback";
+import {
+  animate,
+  AnimatePresence,
+  motion,
+  useMotionValue,
+  useReducedMotion,
+  useSpring,
+  useTransform,
+  useVelocity,
+  type AnimationPlaybackControls,
+} from "motion/react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { feedbackSelect, feedbackSuccess } from "@/lib/feedback";
 import type { StreakStats } from "@/types/nutrition";
+import {
+  Mochi,
+  type MochiArms,
+  type MochiExpression,
+  type MochiMouth,
+} from "./mascot/Mochi";
+
+export type MascotReactionType = "drink" | "eat" | "celebrate";
+
+export interface MascotReaction {
+  id: number;
+  type: MascotReactionType;
+  at: number;
+}
 
 export interface SculptHeroProps {
   variant: "scan" | "onboarding";
@@ -11,27 +35,61 @@ export interface SculptHeroProps {
   waterGoalMl?: number;
   sodiumStatus?: "ok" | "warning" | "exceeded";
   streak?: StreakStats;
-  celebrateKey?: number;
+  reactions?: MascotReaction[];
   className?: string;
 }
 
-const OUTER_RADIUS = 90;
+type ActionKind =
+  | "none"
+  | "poke"
+  | "drink"
+  | "eat"
+  | "celebrate"
+  | "dizzy"
+  | "wake"
+  | "wave"
+  | "lookAround"
+  | "hop"
+  | "wiggle";
+
+const OUTER_RADIUS = 96;
 const OUTER_CIRC = 2 * Math.PI * OUTER_RADIUS;
-const INNER_RADIUS = 78;
+const INNER_RADIUS = 84;
 const INNER_CIRC = 2 * Math.PI * INNER_RADIUS;
 
-const CONFETTI_DOTS = [
-  { angle: -155, color: "#EE7A5A", r: 4.5 },
-  { angle: -120, color: "#F59E3D", r: 4 },
-  { angle: -85, color: "#3BA3E8", r: 4.5 },
-  { angle: -48, color: "#8E6CE8", r: 3.8 },
-  { angle: -18, color: "#3CA36D", r: 4.2 },
-  { angle: 22, color: "#FF9FA8", r: 3.8 },
-  { angle: 150, color: "#F5C451", r: 4 },
-  { angle: 190, color: "#3BA3E8", r: 3.6 },
-];
+const CONFETTI_PIECES = [
+  { angle: -165, dist: 92, color: "#EE7A5A", shape: "circle", rot: 260 },
+  { angle: -142, dist: 102, color: "#F59E3D", shape: "rect", rot: -340 },
+  { angle: -120, dist: 96, color: "#3BA3E8", shape: "star", rot: 310 },
+  { angle: -100, dist: 108, color: "#8E6CE8", shape: "circle", rot: -280 },
+  { angle: -82, dist: 106, color: "#3CA36D", shape: "rect", rot: 360 },
+  { angle: -62, dist: 100, color: "#FF9FA8", shape: "star", rot: -320 },
+  { angle: -42, dist: 96, color: "#F5C451", shape: "circle", rot: 290 },
+  { angle: -22, dist: 90, color: "#EE7A5A", shape: "rect", rot: -350 },
+  { angle: -4, dist: 86, color: "#3BA3E8", shape: "circle", rot: 240 },
+  { angle: 16, dist: 84, color: "#3CA36D", shape: "star", rot: -300 },
+  { angle: 146, dist: 82, color: "#8E6CE8", shape: "rect", rot: 280 },
+  { angle: 166, dist: 88, color: "#F59E3D", shape: "star", rot: -310 },
+  { angle: 186, dist: 86, color: "#FF9FA8", shape: "circle", rot: 330 },
+  { angle: 204, dist: 92, color: "#F5C451", shape: "rect", rot: -290 },
+] as const;
 
-/** Interactive Duolingo-style pastel sage-mint owl mascot ("Pipo") with eye tracking, pokes, and streak flame. */
+const CRUMB_OFFSETS = [
+  { x: -34, peakY: -22, endY: 28, color: "#F5B87A", r: 4 },
+  { x: -16, peakY: -34, endY: 22, color: "#E9967A", r: 3.5 },
+  { x: 18, peakY: -30, endY: 24, color: "#F5C451", r: 3.8 },
+  { x: 36, peakY: -20, endY: 30, color: "#7AD49B", r: 3.2 },
+] as const;
+
+const greetedVariants = new Set<string>();
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    window.setTimeout(resolve, ms);
+  });
+}
+
+/** Interactive Duolingo-level Mochi jelly-blob hero with physics, global eye tracking, idles, and reactions. */
 export function SculptHero({
   variant,
   calories = 0,
@@ -40,28 +98,133 @@ export function SculptHero({
   waterGoalMl = 2500,
   sodiumStatus = "ok",
   streak,
-  celebrateKey = 0,
+  reactions,
   className,
 }: SculptHeroProps) {
   const reduce = useReducedMotion() ?? false;
   const isOnboarding = variant === "onboarding";
 
-  const [pressed, setPressed] = useState(false);
-  const [pokeCount, setPokeCount] = useState(0);
-  const [jumpSeq, setJumpSeq] = useState(0);
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const mascotBtnRef = useRef<HTMLButtonElement | null>(null);
+  const mountedRef = useRef(true);
+
+  // Motion values (zero-re-render physics & global eye tracking)
+  const dragX = useMotionValue(0);
+  const dragY = useMotionValue(0);
+  const vx = useVelocity(dragX);
+  const vy = useVelocity(dragY);
+  const stretch = useTransform([vx, vy], (vals: number[]) =>
+    Math.min(0.2, Math.hypot(vals[0] ?? 0, vals[1] ?? 0) / 3000),
+  );
+  const squash = useMotionValue(0);
+  const scaleX = useTransform([squash, stretch], (vals: number[]) => 1 + (vals[0] ?? 0) - (vals[1] ?? 0) * 0.6);
+  const scaleY = useTransform([squash, stretch], (vals: number[]) => 1 - (vals[0] ?? 0) + (vals[1] ?? 0));
+
+  const hopY = useMotionValue(0);
+  const spin = useMotionValue(0);
+  const tilt = useMotionValue(0);
+  const shiverX = useMotionValue(0);
+
+  const shadowScale = useTransform(hopY, [-70, 0], [0.5, 1], { clamp: true });
+  const shadowOpacity = useTransform(hopY, [-70, 0], [0.35, 0.95], { clamp: true });
+
+  const rawPupilX = useMotionValue(0);
+  const rawPupilY = useMotionValue(0);
+  const pupilX = useSpring(rawPupilX, { stiffness: 300, damping: 22 });
+  const pupilY = useSpring(rawPupilY, { stiffness: 300, damping: 22 });
+
+  // Behaviour state
+  const [action, setAction] = useState<ActionKind>("none");
+  const [actionExpr, setActionExpr] = useState<MochiExpression | null>(null);
+  const [actionMouth, setActionMouth] = useState<MochiMouth | null>(null);
+  const [actionArms, setActionArms] = useState<MochiArms | null>(null);
+  const [actionBlush, setActionBlush] = useState(false);
+
+  const [pressing, setPressing] = useState(false);
+  const [dragging, setDragging] = useState(false);
+  const [dragHappy, setDragHappy] = useState(false);
+  const [sleeping, setSleeping] = useState(false);
+  const [blink, setBlink] = useState(false);
+  const [talking, setTalking] = useState(false);
+  const [talkOpen, setTalkOpen] = useState(false);
   const [bubbleText, setBubbleText] = useState<string | null>(null);
-  const [showBurst, setShowBurst] = useState(false);
+
+  // Fx overlays
+  const [showDrop, setShowDrop] = useState(false);
+  const [showDrinkSparkles, setShowDrinkSparkles] = useState(false);
+  const [showCrumbs, setShowCrumbs] = useState(false);
+  const [showConfetti, setShowConfetti] = useState(false);
+  const [showWakeBang, setShowWakeBang] = useState(false);
+  const [streakPopSeq, setStreakPopSeq] = useState(0);
+
+  // Imperative refs
+  const activeControlsRef = useRef<AnimationPlaybackControls[]>([]);
+  const actionTokenRef = useRef(0);
+  const actionRef = useRef<ActionKind>("none");
+  actionRef.current = action;
+  const sleepingRef = useRef(sleeping);
+  sleepingRef.current = sleeping;
+  const draggingRef = useRef(false);
+  const draggedRef = useRef(false);
+  const pokeTimesRef = useRef<number[]>([]);
+  const pokeLineIdxRef = useRef(0);
+  const lastPointerAtRef = useRef(Date.now());
+  const reactionQueueRef = useRef<MascotReaction[]>([]);
+  const processingQueueRef = useRef(false);
+  const lastPlayedIdRef = useRef(0);
+  const didInitReactionsRef = useRef(false);
+
+  const timersRef = useRef<Set<number>>(new Set());
   const bubbleTimerRef = useRef<number | null>(null);
-  const burstTimerRef = useRef<number | null>(null);
-  const lastCelebrateRef = useRef(celebrateKey);
-  const cardRef = useRef<HTMLButtonElement | null>(null);
+  const talkIntervalRef = useRef<number | null>(null);
+  const talkStopTimerRef = useRef<number | null>(null);
+  const sleepTimerRef = useRef<number | null>(null);
+  const dragClearTimerRef = useRef<number | null>(null);
 
-  // Live pointer/touch eye tracking (±3px)
-  const rawEyeX = useMotionValue(0);
-  const rawEyeY = useMotionValue(0);
-  const eyeX = useSpring(rawEyeX, { stiffness: 320, damping: 24 });
-  const eyeY = useSpring(rawEyeY, { stiffness: 320, damping: 24 });
+  const scheduleTimeout = useCallback((fn: () => void, ms: number): number => {
+    const id = window.setTimeout(() => {
+      timersRef.current.delete(id);
+      if (mountedRef.current) fn();
+    }, ms);
+    timersRef.current.add(id);
+    return id;
+  }, []);
 
+  const stopActiveAnimations = useCallback(() => {
+    for (const ctrl of activeControlsRef.current) {
+      try {
+        ctrl.stop();
+      } catch {
+        // Ignore already-stopped controls.
+      }
+    }
+    activeControlsRef.current = [];
+  }, []);
+
+  const trackCtrl = useCallback((ctrl: AnimationPlaybackControls) => {
+    activeControlsRef.current.push(ctrl);
+    return ctrl;
+  }, []);
+
+  const jiggle = useCallback(
+    (v = 3) => {
+      if (reduce) {
+        squash.set(0);
+        return;
+      }
+      trackCtrl(
+        animate(squash, 0, {
+          type: "spring",
+          stiffness: 320,
+          damping: 7,
+          velocity: v,
+        }),
+      );
+    },
+    [reduce, squash, trackCtrl],
+  );
+
+  // Derived nutrition metrics
   const calRatio = isOnboarding
     ? 0.68
     : calorieGoal > 0
@@ -78,18 +241,22 @@ export function SculptHero({
   const currentStreak = streak?.currentStreak ?? 0;
   const streakAtRisk = Boolean(!isOnboarding && streak?.streakAtRisk && currentStreak > 0);
   const hasStreak = !isOnboarding && currentStreak > 0;
+  const activeAura = hasStreak && !streakAtRisk;
 
-  const lines = useMemo(() => {
+  const currentStreakRef = useRef(currentStreak);
+  currentStreakRef.current = currentStreak;
+
+  const contextualLines = useMemo(() => {
     if (streakAtRisk) {
       return [
-        `Save our ${currentStreak}d streak! One sip counts.`,
+        `Save our ${currentStreak}d streak! One sip counts!`,
         "Log a meal or 250 ml before midnight!",
       ];
     }
     if (saltyAlert) {
       return [
         "Whoa, salty! Drink 500 ml now!",
-        "Time to flush sodium & de-bloat!",
+        "Water flush time — let's de-bloat!",
       ];
     }
     if (hydratedGoalHit) {
@@ -101,93 +268,749 @@ export function SculptHero({
     if (hasStreak) {
       return [
         `${currentStreak}d streak! Keep glowing!`,
-        "Hoo-ray! Ready for the next scan?",
+        "Hehe, that tickles! Ready to scan?",
       ];
     }
     if (isOnboarding) {
       return [
-        "Hi! I'm Pipo, your de-bloat buddy!",
-        "Let's tune your daily plan!",
+        "Hi! I'm Mochi, your de-bloat buddy!",
+        "Squishy, bouncy & tuned to you!",
       ];
     }
     return [
-      "Snap a meal and I'll check sodium!",
-      "Tap +250 ml to ignite day 1!",
-      "Hoo-ray! Let's stay light today!",
+      "Snap a meal, I'll sniff the sodium!",
+      "Hehe, that tickles!",
+      "Tap +250 ml to light day 1!",
     ];
   }, [currentStreak, hasStreak, hydratedGoalHit, isOnboarding, saltyAlert, streakAtRisk]);
 
-  const showBubble = (message: string, durationMs = 2600) => {
-    if (bubbleTimerRef.current) window.clearTimeout(bubbleTimerRef.current);
-    setBubbleText(message);
-    bubbleTimerRef.current = window.setTimeout(() => {
-      setBubbleText(null);
-    }, durationMs);
-  };
-
-  useEffect(() => {
-    return () => {
+  const showBubble = useCallback(
+    (message: string, durationMs = 2600, withTalking = true) => {
       if (bubbleTimerRef.current) window.clearTimeout(bubbleTimerRef.current);
-      if (burstTimerRef.current) window.clearTimeout(burstTimerRef.current);
-    };
-  }, []);
+      if (talkIntervalRef.current) window.clearInterval(talkIntervalRef.current);
+      if (talkStopTimerRef.current) window.clearTimeout(talkStopTimerRef.current);
 
-  // Trigger celebratory cheer jump + confetti burst when streak ignites
-  useEffect(() => {
-    if (celebrateKey > 0 && celebrateKey !== lastCelebrateRef.current) {
-      lastCelebrateRef.current = celebrateKey;
-      setJumpSeq((n) => n + 1);
-      setShowBurst(true);
-      const label =
-        currentStreak > 1
-          ? `Day ${currentStreak}! Streak alive!`
-          : "Day 1 ignited! You got this!";
-      showBubble(label, 2900);
-      if (burstTimerRef.current) window.clearTimeout(burstTimerRef.current);
-      burstTimerRef.current = window.setTimeout(() => setShowBurst(false), 1500);
-    }
-  }, [celebrateKey, currentStreak]);
+      setBubbleText(message);
+      bubbleTimerRef.current = window.setTimeout(() => {
+        if (mountedRef.current) setBubbleText(null);
+      }, durationMs);
 
-  const handlePointerMove = (event: PointerEvent<HTMLButtonElement>) => {
-    if (reduce || !cardRef.current) return;
-    const rect = cardRef.current.getBoundingClientRect();
-    const dx = (event.clientX - (rect.left + rect.width / 2)) / (rect.width / 2);
-    const dy = (event.clientY - (rect.top + rect.height / 2)) / (rect.height / 2);
-    const clamp = (v: number) => Math.max(-1, Math.min(1, v));
-    rawEyeX.set(clamp(dx) * 3);
-    rawEyeY.set(clamp(dy) * 3);
-  };
+      if (withTalking && !reduce) {
+        setTalking(true);
+        setTalkOpen(true);
+        talkIntervalRef.current = window.setInterval(() => {
+          if (mountedRef.current) setTalkOpen((prev) => !prev);
+        }, 130);
+        talkStopTimerRef.current = window.setTimeout(() => {
+          if (talkIntervalRef.current) window.clearInterval(talkIntervalRef.current);
+          talkIntervalRef.current = null;
+          if (mountedRef.current) {
+            setTalking(false);
+            setTalkOpen(false);
+          }
+        }, 1100);
+      }
+    },
+    [reduce],
+  );
 
-  const resetEyes = () => {
-    rawEyeX.set(0);
-    rawEyeY.set(0);
-    setPressed(false);
-  };
+  const resetSleepTimer = useCallback(() => {
+    lastPointerAtRef.current = Date.now();
+    if (sleepTimerRef.current) window.clearTimeout(sleepTimerRef.current);
+    if (reduce) return;
+    sleepTimerRef.current = window.setTimeout(() => {
+      if (mountedRef.current && actionRef.current === "none" && !draggingRef.current) {
+        setSleeping(true);
+      }
+    }, 15_000);
+  }, [reduce]);
 
-  const handlePoke = () => {
+  const finishAction = useCallback((token: number) => {
+    if (!mountedRef.current || actionTokenRef.current !== token) return;
+    setAction("none");
+    setActionExpr(null);
+    setActionMouth(null);
+    setActionArms(null);
+    setActionBlush(false);
+    setShowDrop(false);
+    setShowDrinkSparkles(false);
+    setShowCrumbs(false);
+    setShowConfetti(false);
+    setShowWakeBang(false);
+    resetSleepTimer();
+  }, [resetSleepTimer]);
+
+  // --- Imperative Actions ---
+
+  const runWake = useCallback(async () => {
+    const token = ++actionTokenRef.current;
+    stopActiveAnimations();
+    setSleeping(false);
+    setAction("wake");
+    setActionExpr("surprised");
+    setActionMouth("o");
+    setActionArms(null);
+    setShowWakeBang(true);
     feedbackSelect();
-    const nextLine = lines[pokeCount % lines.length];
-    setPokeCount((n) => n + 1);
-    setJumpSeq((n) => n + 1);
-    showBubble(nextLine, 2600);
-  };
 
-  const activeAura = hasStreak && !streakAtRisk;
+    if (reduce) {
+      showBubble("I'm up! Ready to scan!", 2000, false);
+      await sleep(500);
+      finishAction(token);
+      return;
+    }
+
+    await trackCtrl(
+      animate(hopY, [0, -30, 0], { duration: 0.45, ease: [0.33, 1, 0.68, 1] }),
+    );
+    if (!mountedRef.current || actionTokenRef.current !== token) return;
+    jiggle(3.5);
+    showBubble("I'm up! Ready to scan!", 2200, true);
+    await sleep(320);
+    finishAction(token);
+  }, [finishAction, hopY, jiggle, reduce, showBubble, stopActiveAnimations, trackCtrl]);
+
+  const runDizzy = useCallback(async () => {
+    const token = ++actionTokenRef.current;
+    stopActiveAnimations();
+    setSleeping(false);
+    setAction("dizzy");
+    setActionExpr("swirl");
+    setActionMouth("wavy");
+    setActionArms("rest");
+    setActionBlush(true);
+    showBubble("Woah… dizzy!", 2400, false);
+
+    if (reduce) {
+      await sleep(900);
+      finishAction(token);
+      return;
+    }
+
+    await trackCtrl(
+      animate(tilt, [0, -12, 10, -8, 6, 0], { duration: 1.4, ease: "easeInOut" }),
+    );
+    finishAction(token);
+  }, [finishAction, reduce, showBubble, stopActiveAnimations, tilt, trackCtrl]);
+
+  const runPoke = useCallback(async () => {
+    if (sleepingRef.current) {
+      void runWake();
+      return;
+    }
+
+    const now = Date.now();
+    pokeTimesRef.current = [...pokeTimesRef.current.filter((t) => now - t <= 2500), now];
+    if (pokeTimesRef.current.length >= 5) {
+      pokeTimesRef.current = [];
+      void runDizzy();
+      return;
+    }
+
+    const token = ++actionTokenRef.current;
+    stopActiveAnimations();
+    setAction("poke");
+    setActionExpr("squeeze");
+    setActionMouth("smile");
+    setActionArms(null);
+    setActionBlush(false);
+    feedbackSelect();
+
+    const line = contextualLines[pokeLineIdxRef.current % contextualLines.length];
+    pokeLineIdxRef.current += 1;
+
+    if (reduce) {
+      setActionExpr("happy");
+      showBubble(line, 2600, false);
+      await sleep(600);
+      finishAction(token);
+      return;
+    }
+
+    squash.set(0.14);
+    const hopCtrl = trackCtrl(
+      animate(hopY, [0, -46, 0], { duration: 0.55, ease: [0.33, 1, 0.68, 1] }),
+    );
+    const sqCtrl = trackCtrl(
+      animate(squash, [0.14, -0.14, 0.18], {
+        duration: 0.55,
+        times: [0, 0.45, 1],
+        ease: "easeInOut",
+      }),
+    );
+
+    scheduleTimeout(() => {
+      if (actionTokenRef.current === token) {
+        setActionExpr("happy");
+        setActionMouth("grin");
+      }
+    }, 110);
+
+    await Promise.all([hopCtrl, sqCtrl]);
+    if (!mountedRef.current || actionTokenRef.current !== token) return;
+    jiggle(4);
+    showBubble(line, 2600, true);
+    await sleep(220);
+    finishAction(token);
+  }, [
+    contextualLines,
+    finishAction,
+    hopY,
+    jiggle,
+    reduce,
+    runDizzy,
+    runWake,
+    scheduleTimeout,
+    showBubble,
+    squash,
+    stopActiveAnimations,
+    trackCtrl,
+  ]);
+
+  const runDrink = useCallback(async () => {
+    const token = ++actionTokenRef.current;
+    stopActiveAnimations();
+    setSleeping(false);
+    setAction("drink");
+    setActionExpr("normal");
+    setActionMouth("o");
+    setActionArms("rest");
+    setActionBlush(false);
+    setShowDrop(true);
+    setShowDrinkSparkles(false);
+
+    if (reduce) {
+      setShowDrop(false);
+      setActionExpr("happy");
+      setActionBlush(true);
+      showBubble("Ahh, refreshing!", 2400, false);
+      await sleep(900);
+      finishAction(token);
+      return;
+    }
+
+    await sleep(450);
+    if (!mountedRef.current || actionTokenRef.current !== token) return;
+    setShowDrop(false);
+    await trackCtrl(animate(squash, 0.12, { duration: 0.12, ease: "easeOut" }));
+    if (!mountedRef.current || actionTokenRef.current !== token) return;
+    jiggle(3.8);
+    setActionExpr("happy");
+    setActionMouth("grin");
+    setActionBlush(true);
+    setShowDrinkSparkles(true);
+    showBubble("Ahh, refreshing!", 2400, true);
+    await sleep(900);
+    finishAction(token);
+  }, [finishAction, jiggle, reduce, showBubble, squash, stopActiveAnimations, trackCtrl]);
+
+  const runEat = useCallback(async () => {
+    const token = ++actionTokenRef.current;
+    stopActiveAnimations();
+    setSleeping(false);
+    setAction("eat");
+    setActionExpr("happy");
+    setActionMouth("chomp");
+    setActionArms("rest");
+    setActionBlush(false);
+    setShowCrumbs(true);
+
+    if (reduce) {
+      setShowCrumbs(false);
+      setActionMouth("grin");
+      setActionArms("pat");
+      showBubble("Yum! Meal logged.", 2400, false);
+      await sleep(900);
+      finishAction(token);
+      return;
+    }
+
+    for (let i = 0; i < 3; i++) {
+      await trackCtrl(animate(hopY, [0, -8, 0], { duration: 0.18, ease: "easeInOut" }));
+      if (!mountedRef.current || actionTokenRef.current !== token) return;
+    }
+    jiggle(3);
+    setShowCrumbs(false);
+    setActionMouth("grin");
+    setActionArms("pat");
+    setActionBlush(true);
+    showBubble("Yum! Meal logged.", 2400, true);
+    await sleep(950);
+    finishAction(token);
+  }, [finishAction, hopY, jiggle, reduce, showBubble, stopActiveAnimations, trackCtrl]);
+
+  const runCelebrate = useCallback(async () => {
+    const token = ++actionTokenRef.current;
+    stopActiveAnimations();
+    setSleeping(false);
+    setAction("celebrate");
+    setActionExpr("squeeze");
+    setActionMouth("smile");
+    setActionArms("rest");
+    setActionBlush(true);
+    feedbackSuccess();
+
+    const dayNum = Math.max(1, currentStreakRef.current);
+    const cheerLine = `Day ${dayNum}! Streak on fire!`;
+
+    if (reduce) {
+      setActionExpr("star");
+      setActionMouth("grin");
+      setActionArms("cheer");
+      setStreakPopSeq((n) => n + 1);
+      showBubble(cheerLine, 2800, false);
+      await sleep(1100);
+      finishAction(token);
+      return;
+    }
+
+    // Anticipation squat
+    await trackCtrl(animate(squash, 0.2, { duration: 0.15, ease: "easeOut" }));
+    if (!mountedRef.current || actionTokenRef.current !== token) return;
+
+    // Huge spin jump + confetti + streak pop
+    setActionExpr("star");
+    setActionMouth("grin");
+    setActionArms("cheer");
+    setShowConfetti(true);
+    setStreakPopSeq((n) => n + 1);
+    showBubble(cheerLine, 2900, true);
+
+    spin.set(0);
+    const jumpCtrl = trackCtrl(
+      animate(hopY, [0, -70, 0], { duration: 0.8, ease: [0.33, 1, 0.68, 1] }),
+    );
+    const spinCtrl = trackCtrl(
+      animate(spin, 360, { duration: 0.72, ease: [0.22, 1, 0.36, 1] }),
+    );
+    const sqCtrl = trackCtrl(
+      animate(squash, [-0.15, 0.22], { duration: 0.8, ease: "easeIn" }),
+    );
+    await Promise.all([jumpCtrl, spinCtrl, sqCtrl]);
+    if (!mountedRef.current || actionTokenRef.current !== token) return;
+
+    spin.set(0);
+    jiggle(5);
+    await sleep(950);
+    finishAction(token);
+  }, [finishAction, hopY, jiggle, reduce, showBubble, spin, squash, stopActiveAnimations, trackCtrl]);
+
+  const runWaveGreeting = useCallback(async () => {
+    const token = ++actionTokenRef.current;
+    stopActiveAnimations();
+    setAction("wave");
+    setActionExpr("happy");
+    setActionMouth("grin");
+    setActionArms("wave");
+    const msg = isOnboarding
+      ? "Hi! I'm Mochi, your de-bloat buddy!"
+      : "Hi! I'm Mochi. Poke or fling me!";
+    showBubble(msg, 2800, true);
+
+    if (!reduce) {
+      await trackCtrl(animate(hopY, [0, -14, 0], { duration: 0.42, ease: "easeOut" }));
+      if (!mountedRef.current || actionTokenRef.current !== token) return;
+      jiggle(3);
+    }
+    await sleep(1100);
+    finishAction(token);
+  }, [finishAction, hopY, isOnboarding, jiggle, reduce, showBubble, stopActiveAnimations, trackCtrl]);
+
+  // Process queued reactions sequentially
+  const drainReactionQueue = useCallback(async () => {
+    if (processingQueueRef.current) return;
+    processingQueueRef.current = true;
+    try {
+      while (mountedRef.current && reactionQueueRef.current.length > 0) {
+        const next = reactionQueueRef.current.shift()!;
+        if (next.type === "drink") await runDrink();
+        else if (next.type === "eat") await runEat();
+        else if (next.type === "celebrate") await runCelebrate();
+      }
+    } finally {
+      processingQueueRef.current = false;
+    }
+  }, [runCelebrate, runDrink, runEat]);
+
+  // Enqueue incoming reactions (preserving recent ones across Scan ready remounts)
+  useEffect(() => {
+    if (!reactions || reactions.length === 0) return;
+    const now = Date.now();
+    const isInitial = !didInitReactionsRef.current;
+    didInitReactionsRef.current = true;
+
+    const fresh = reactions.filter((r) => {
+      if (r.id <= lastPlayedIdRef.current) return false;
+      if (isInitial) return now - r.at < 2500;
+      return true;
+    });
+
+    if (fresh.length === 0) {
+      lastPlayedIdRef.current = Math.max(
+        lastPlayedIdRef.current,
+        ...reactions.map((r) => r.id),
+      );
+      return;
+    }
+
+    lastPlayedIdRef.current = Math.max(...fresh.map((r) => r.id));
+    reactionQueueRef.current.push(...fresh);
+    void drainReactionQueue();
+  }, [drainReactionQueue, reactions]);
+
+  // First-mount greeting wave (once per variant)
+  useEffect(() => {
+    if (!greetedVariants.has(variant)) {
+      greetedVariants.add(variant);
+      if (reactionQueueRef.current.length === 0) {
+        scheduleTimeout(() => {
+          if (actionRef.current === "none" && reactionQueueRef.current.length === 0) {
+            void runWaveGreeting();
+          }
+        }, 180);
+      }
+    }
+    resetSleepTimer();
+  }, [resetSleepTimer, runWaveGreeting, scheduleTimeout, variant]);
+
+  // Global eye tracking + sleep timer reset
+  useEffect(() => {
+    if (reduce) return;
+
+    const onPointerMove = (e: PointerEvent) => {
+      lastPointerAtRef.current = Date.now();
+      if (sleepingRef.current) {
+        // Gentle wake reset on movement? Keep sleep until tap, just reset timer if awake
+      } else {
+        resetSleepTimer();
+      }
+      const el = mascotBtnRef.current;
+      if (!el || actionRef.current === "lookAround") return;
+      const rect = el.getBoundingClientRect();
+      const cx = rect.left + rect.width / 2;
+      const cy = rect.top + rect.height / 2;
+      const nx = Math.max(-1, Math.min(1, (e.clientX - cx) / 160));
+      const ny = Math.max(-1, Math.min(1, (e.clientY - cy) / 160));
+      rawPupilX.set(nx * 4.5);
+      rawPupilY.set(ny * 4);
+    };
+
+    const onPointerDown = () => {
+      resetSleepTimer();
+    };
+
+    window.addEventListener("pointermove", onPointerMove, { passive: true });
+    window.addEventListener("pointerdown", onPointerDown, { passive: true });
+    return () => {
+      window.removeEventListener("pointermove", onPointerMove);
+      window.removeEventListener("pointerdown", onPointerDown);
+    };
+  }, [rawPupilX, rawPupilY, reduce, resetSleepTimer]);
+
+  // Idle eye saccades when pointer is quiet > 2s
+  useEffect(() => {
+    if (reduce) return;
+    let timerId: number | null = null;
+    const tick = () => {
+      const delay = 1200 + Math.random() * 1600;
+      timerId = window.setTimeout(() => {
+        if (!mountedRef.current) return;
+        if (
+          !sleepingRef.current &&
+          actionRef.current === "none" &&
+          !draggingRef.current &&
+          Date.now() - lastPointerAtRef.current > 2000
+        ) {
+          rawPupilX.set((Math.random() * 2 - 1) * 3.8);
+          rawPupilY.set((Math.random() * 2 - 1) * 2.8);
+        }
+        tick();
+      }, delay);
+    };
+    tick();
+    return () => {
+      if (timerId) window.clearTimeout(timerId);
+    };
+  }, [rawPupilX, rawPupilY, reduce]);
+
+  // Random blink loop (2.2–5s, 90ms)
+  useEffect(() => {
+    if (reduce) return;
+    let timerId: number | null = null;
+    let closeId: number | null = null;
+    const scheduleBlink = () => {
+      const wait = 2200 + Math.random() * 2800;
+      timerId = window.setTimeout(() => {
+        if (!mountedRef.current) return;
+        if (!sleepingRef.current && actionRef.current === "none") {
+          setBlink(true);
+          closeId = window.setTimeout(() => {
+            if (mountedRef.current) setBlink(false);
+          }, 90);
+        }
+        scheduleBlink();
+      }, wait);
+    };
+    scheduleBlink();
+    return () => {
+      if (timerId) window.clearTimeout(timerId);
+      if (closeId) window.clearTimeout(closeId);
+    };
+  }, [reduce]);
+
+  // Streak-at-risk shiver loop every 4s
+  useEffect(() => {
+    if (reduce || !streakAtRisk) {
+      shiverX.set(0);
+      return;
+    }
+    const id = window.setInterval(() => {
+      if (actionRef.current === "none" && !sleepingRef.current && !draggingRef.current) {
+        void animate(shiverX, [0, -1.5, 1.5, -1.5, 1.5, 0], { duration: 0.3 });
+      }
+    }, 4000);
+    return () => window.clearInterval(id);
+  }, [reduce, shiverX, streakAtRisk]);
+
+  // Idle behaviour scheduler (4.5–8s random playful actions)
+  useEffect(() => {
+    if (reduce || action !== "none" || sleeping || dragging) return;
+    const delay = 4500 + Math.random() * 3500;
+    const id = window.setTimeout(() => {
+      if (!mountedRef.current || actionRef.current !== "none" || sleepingRef.current || draggingRef.current) {
+        return;
+      }
+      const pick = Math.floor(Math.random() * 5);
+      const token = ++actionTokenRef.current;
+
+      if (pick === 0) {
+        // lookAround
+        setAction("lookAround");
+        void (async () => {
+          rawPupilX.set(-4);
+          rawPupilY.set(-0.5);
+          await sleep(600);
+          if (!mountedRef.current || actionTokenRef.current !== token) return;
+          rawPupilX.set(4);
+          await sleep(600);
+          if (!mountedRef.current || actionTokenRef.current !== token) return;
+          rawPupilX.set(0);
+          rawPupilY.set(0);
+          finishAction(token);
+        })();
+      } else if (pick === 1) {
+        // hop
+        setAction("hop");
+        setActionExpr("happy");
+        void (async () => {
+          await trackCtrl(animate(hopY, [0, -14, 0], { duration: 0.42, ease: "easeOut" }));
+          if (!mountedRef.current || actionTokenRef.current !== token) return;
+          jiggle(3.2);
+          await sleep(240);
+          finishAction(token);
+        })();
+      } else if (pick === 2) {
+        // wiggle
+        setAction("wiggle");
+        setActionExpr("happy");
+        void (async () => {
+          await trackCtrl(animate(tilt, [0, -8, 8, -6, 0], { duration: 0.7, ease: "easeInOut" }));
+          finishAction(token);
+        })();
+      } else if (pick === 3) {
+        // wave
+        setAction("wave");
+        setActionExpr("happy");
+        setActionArms("wave");
+        void (async () => {
+          await sleep(1200);
+          finishAction(token);
+        })();
+      } else {
+        // double blink
+        void (async () => {
+          setBlink(true);
+          await sleep(90);
+          if (!mountedRef.current) return;
+          setBlink(false);
+          await sleep(120);
+          if (!mountedRef.current) return;
+          setBlink(true);
+          await sleep(90);
+          if (!mountedRef.current) return;
+          setBlink(false);
+        })();
+      }
+    }, delay);
+
+    return () => window.clearTimeout(id);
+  }, [action, dragging, finishAction, hopY, jiggle, rawPupilX, rawPupilY, reduce, sleeping, tilt, trackCtrl]);
+
+  // Cleanup on unmount
+  useEffect(() => {
+    mountedRef.current = true;
+    const timers = timersRef.current;
+    return () => {
+      mountedRef.current = false;
+      stopActiveAnimations();
+      timers.forEach((id) => window.clearTimeout(id));
+      timers.clear();
+      if (bubbleTimerRef.current) window.clearTimeout(bubbleTimerRef.current);
+      if (talkIntervalRef.current) window.clearInterval(talkIntervalRef.current);
+      if (talkStopTimerRef.current) window.clearTimeout(talkStopTimerRef.current);
+      if (sleepTimerRef.current) window.clearTimeout(sleepTimerRef.current);
+      if (dragClearTimerRef.current) window.clearTimeout(dragClearTimerRef.current);
+    };
+  }, [stopActiveAnimations]);
+
+  // Compute persistent mood -> override by dragging/pressing/action
+  let resolvedExpr: MochiExpression = "normal";
+  let resolvedMouth: MochiMouth = "smile";
+  let resolvedArms: MochiArms = "rest";
+  let resolvedBlush = false;
+  let resolvedSweat = false;
+  let resolvedBrows = false;
+
+  if (sleeping) {
+    resolvedExpr = "sleepy";
+    resolvedMouth = "flat";
+  } else if (streakAtRisk) {
+    resolvedExpr = "worried";
+    resolvedMouth = "wavy";
+    resolvedBrows = true;
+  } else if (saltyAlert) {
+    resolvedExpr = "normal";
+    resolvedMouth = "wavy";
+    resolvedSweat = true;
+    resolvedBlush = true;
+  } else if (hydratedGoalHit) {
+    resolvedExpr = "normal";
+    resolvedMouth = "grin";
+    resolvedBlush = true;
+  }
+
+  if (action !== "none") {
+    if (actionExpr) resolvedExpr = actionExpr;
+    if (actionMouth) resolvedMouth = actionMouth;
+    if (actionArms) resolvedArms = actionArms;
+    if (actionBlush) resolvedBlush = true;
+  }
+
+  if (dragHappy) {
+    resolvedExpr = "happy";
+    resolvedMouth = "grin";
+  }
+  if (dragging) {
+    resolvedExpr = "surprised";
+    resolvedMouth = "o";
+  } else if (pressing) {
+    resolvedExpr = "squeeze";
+  }
+
+  // Talking lip-sync overrides mouth unless eating/dragging
+  if (talking && !dragging && action !== "eat") {
+    resolvedMouth = talkOpen ? "o" : "smile";
+  }
+
+  const allowBlink = blink && (resolvedExpr === "normal" || resolvedExpr === "worried");
 
   return (
-    <div className={["relative mx-auto flex w-[216px] flex-col items-center", className].filter(Boolean).join(" ")}>
-      {/* Floating Pastel Speech Bubble (unclipped above Pipo) */}
+    <div
+      ref={containerRef}
+      className={[
+        "relative mx-auto flex h-[216px] w-[216px] items-center justify-center overflow-visible",
+        className,
+      ]
+        .filter(Boolean)
+        .join(" ")}
+    >
+      {/* Soft Pastel Radial Glow (warm pulsing halo when streak active) */}
+      <motion.div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-1 rounded-full"
+        style={{
+          background: activeAura
+            ? "radial-gradient(circle, rgba(245,158,61,0.28) 0%, rgba(238,122,90,0.12) 48%, rgba(250,244,238,0) 74%)"
+            : "radial-gradient(circle, rgba(255,214,196,0.45) 0%, rgba(226,244,255,0.28) 52%, rgba(250,244,238,0) 76%)",
+        }}
+        animate={
+          reduce || !activeAura
+            ? undefined
+            : { opacity: [0.7, 1, 0.7], scale: [0.96, 1.05, 0.96] }
+        }
+        transition={{ duration: 2.6, repeat: Infinity, ease: "easeInOut" }}
+      />
+
+      {/* Dual Pastel Progress Rings */}
+      <svg
+        width="212"
+        height="212"
+        viewBox="0 0 212 212"
+        className="pointer-events-none absolute inset-0 m-auto -rotate-90"
+        aria-hidden="true"
+      >
+        <circle
+          cx="106"
+          cy="106"
+          r={OUTER_RADIUS}
+          fill="rgba(255,253,251,0.52)"
+          stroke="rgba(238,122,90,0.16)"
+          strokeWidth="6.5"
+        />
+        <motion.circle
+          cx="106"
+          cy="106"
+          r={OUTER_RADIUS}
+          fill="none"
+          stroke="#EE7A5A"
+          strokeWidth="6.5"
+          strokeLinecap="round"
+          strokeDasharray={OUTER_CIRC}
+          initial={false}
+          animate={{ strokeDashoffset: OUTER_CIRC * (1 - calRatio) }}
+          transition={
+            reduce ? { duration: 0 } : { type: "spring", duration: 0.7, bounce: 0.08 }
+          }
+        />
+        <circle
+          cx="106"
+          cy="106"
+          r={INNER_RADIUS}
+          fill="none"
+          stroke="rgba(59,163,232,0.16)"
+          strokeWidth="4.5"
+        />
+        <motion.circle
+          cx="106"
+          cy="106"
+          r={INNER_RADIUS}
+          fill="none"
+          stroke="#3BA3E8"
+          strokeWidth="4.5"
+          strokeLinecap="round"
+          strokeDasharray={INNER_CIRC}
+          initial={false}
+          animate={{ strokeDashoffset: INNER_CIRC * (1 - waterRatio) }}
+          transition={
+            reduce ? { duration: 0 } : { type: "spring", duration: 0.7, bounce: 0.08, delay: 0.06 }
+          }
+        />
+      </svg>
+
+      {/* Floating Speech Bubble */}
       <AnimatePresence>
         {bubbleText && (
           <motion.div
             key={bubbleText}
             role="status"
-            data-testid="pipo-bubble"
-            initial={{ opacity: 0, y: 6, scale: 0.92 }}
+            data-testid="mascot-bubble"
+            initial={{ opacity: 0, y: 6, scale: 0.85 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 4, scale: 0.95 }}
-            transition={reduce ? { duration: 0.1 } : { type: "spring", duration: 0.28, bounce: 0.2 }}
-            className="pointer-events-none absolute -top-9 z-30 max-w-[240px] whitespace-nowrap rounded-2xl border border-[#2B2320]/10 bg-[#FFFDFB] px-3 py-1.5 text-[11.5px] font-semibold text-[#2B2320] shadow-[0_10px_24px_-8px_rgba(43,35,32,0.22)]"
+            exit={{ opacity: 0, y: 4, scale: 0.92 }}
+            transition={
+              reduce ? { duration: 0.1 } : { type: "spring", duration: 0.3, bounce: 0.25 }
+            }
+            className="pointer-events-none absolute -top-10 z-30 max-w-[244px] whitespace-nowrap rounded-2xl border border-[#2B2320]/10 bg-[#FFFDFB] px-3 py-1.5 text-[11.5px] font-semibold text-[#2B2320] shadow-[0_10px_24px_-8px_rgba(43,35,32,0.22)]"
           >
             {bubbleText}
             <span
@@ -198,482 +1021,334 @@ export function SculptHero({
         )}
       </AnimatePresence>
 
-      {/* Interactive Pipo Medallion Button */}
-      <button
-        ref={cardRef}
-        type="button"
-        data-testid="sculpt-hero"
-        aria-label="Tap Pipo the owl to say hi"
-        onPointerMove={handlePointerMove}
-        onPointerDown={() => setPressed(true)}
-        onPointerUp={() => setPressed(false)}
-        onPointerLeave={resetEyes}
-        onPointerCancel={resetEyes}
-        onClick={handlePoke}
-        className="relative flex h-[216px] w-[216px] cursor-pointer items-center justify-center rounded-[44px] outline-none select-none focus-visible:ring-2 focus-visible:ring-[#3CA36D]/70 focus-visible:ring-offset-4 focus-visible:ring-offset-[#FAF4EE]"
-      >
-        {/* Clipped Pastel Medallion Surface */}
-        <div
-          className="absolute inset-0 overflow-hidden rounded-[44px] border border-[#2B2320]/8 shadow-[0_18px_40px_-14px_rgba(238,122,90,0.2),0_8px_20px_-8px_rgba(60,163,109,0.18),inset_0_2px_0_rgba(255,255,255,0.92)]"
-          style={{
-            background: activeAura
-              ? "linear-gradient(160deg, #FFF4E2 0%, #FFE8DF 38%, #EBF7FF 72%, #EAF9EE 100%)"
-              : "linear-gradient(160deg, #FFF7EE 0%, #FFEBF0 38%, #EBF7FF 72%, #ECFAF1 100%)",
-          }}
-        >
-          {/* Warm Streak Halo */}
-          {activeAura && (
-            <motion.div
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-4 rounded-full"
-              style={{
-                background:
-                  "radial-gradient(circle, rgba(245,158,61,0.24) 0%, rgba(238,122,90,0.08) 55%, transparent 75%)",
-              }}
-              animate={reduce ? undefined : { opacity: [0.65, 1, 0.65], scale: [0.96, 1.04, 0.96] }}
-              transition={{ duration: 2.6, repeat: Infinity, ease: "easeInOut" }}
-            />
-          )}
-
-          {/* Dual Pastel Progress Rings */}
-          <svg
-            width="202"
-            height="202"
-            viewBox="0 0 202 202"
-            className="pointer-events-none absolute inset-0 m-auto -rotate-90"
-            aria-hidden="true"
-          >
-            <circle
-              cx="101"
-              cy="101"
-              r={OUTER_RADIUS}
-              fill="none"
-              stroke="rgba(238,122,90,0.16)"
-              strokeWidth="6.5"
-            />
-            <motion.circle
-              cx="101"
-              cy="101"
-              r={OUTER_RADIUS}
-              fill="none"
-              stroke="#EE7A5A"
-              strokeWidth="6.5"
-              strokeLinecap="round"
-              strokeDasharray={OUTER_CIRC}
-              initial={false}
-              animate={{ strokeDashoffset: OUTER_CIRC * (1 - calRatio) }}
-              transition={
-                reduce ? { duration: 0 } : { type: "spring", duration: 0.7, bounce: 0.08 }
-              }
-            />
-            <circle
-              cx="101"
-              cy="101"
-              r={INNER_RADIUS}
-              fill="none"
-              stroke="rgba(59,163,232,0.16)"
-              strokeWidth="4.5"
-            />
-            <motion.circle
-              cx="101"
-              cy="101"
-              r={INNER_RADIUS}
-              fill="none"
-              stroke="#3BA3E8"
-              strokeWidth="4.5"
-              strokeLinecap="round"
-              strokeDasharray={INNER_CIRC}
-              initial={false}
-              animate={{ strokeDashoffset: INNER_CIRC * (1 - waterRatio) }}
-              transition={
-                reduce ? { duration: 0 } : { type: "spring", duration: 0.7, bounce: 0.08, delay: 0.06 }
-              }
-            />
-          </svg>
-
-          {/* Soft ambient cloud tufts */}
-          <svg
-            width="216"
-            height="216"
-            viewBox="0 0 216 216"
-            className="pointer-events-none absolute inset-0"
-            aria-hidden="true"
-          >
-            <motion.g
-              animate={reduce ? undefined : { x: [0, 5, 0] }}
-              transition={{ duration: 6.5, repeat: Infinity, ease: "easeInOut" }}
-            >
-              <ellipse cx="48" cy="54" rx="16" ry="6.5" fill="rgba(255,255,255,0.72)" />
-              <circle cx="42" cy="50" r="5.5" fill="rgba(255,255,255,0.78)" />
-              <circle cx="52" cy="49" r="6.5" fill="rgba(255,255,255,0.78)" />
-            </motion.g>
-            <motion.g
-              animate={reduce ? undefined : { x: [0, -4, 0] }}
-              transition={{ duration: 7.2, repeat: Infinity, ease: "easeInOut" }}
-            >
-              <ellipse cx="168" cy="146" rx="14" ry="5.5" fill="rgba(255,255,255,0.68)" />
-              <circle cx="163" cy="142" r="4.5" fill="rgba(255,255,255,0.72)" />
-              <circle cx="171" cy="141" r="5" fill="rgba(255,255,255,0.72)" />
-            </motion.g>
-          </svg>
-        </div>
-
-        {/* Streak-Ignite Radiating Confetti Dots */}
-        <AnimatePresence>
-          {showBurst && !reduce && (
-            <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center">
-              {CONFETTI_DOTS.map((dot, idx) => {
-                const rad = (dot.angle * Math.PI) / 180;
-                const tx = Math.cos(rad) * 86;
-                const ty = Math.sin(rad) * 82;
-                return (
-                  <motion.span
-                    key={idx}
-                    initial={{ x: 0, y: 0, opacity: 1, scale: 0.6 }}
-                    animate={{ x: tx, y: ty, opacity: 0, scale: 1.25 }}
-                    exit={{ opacity: 0 }}
-                    transition={{ duration: 0.85, ease: [0.22, 1, 0.36, 1], delay: idx * 0.02 }}
-                    style={{
-                      width: dot.r * 2,
-                      height: dot.r * 2,
-                      backgroundColor: dot.color,
-                    }}
-                    className="absolute rounded-full"
-                  />
-                );
-              })}
-            </div>
-          )}
-        </AnimatePresence>
-
-        {/* Pipo the Interactive Pastel Sage-Mint Owl */}
-        <motion.div
-          key={jumpSeq}
-          className="relative z-10 -mt-1 flex items-center justify-center"
-          initial={jumpSeq > 0 && !reduce ? { y: 0, scaleX: 1.08, scaleY: 0.9 } : false}
-          animate={
-            pressed && !reduce
-              ? { scaleX: 1.12, scaleY: 0.86, y: 6 }
-              : jumpSeq > 0 && !reduce
-                ? {
-                    y: [0, -14, 0, -5, 0],
-                    scaleX: [1.06, 0.94, 1.05, 0.98, 1],
-                    scaleY: [0.92, 1.08, 0.94, 1.02, 1],
-                  }
-                : { scaleX: 1, scaleY: 1, y: 0 }
-          }
-          transition={
-            pressed
-              ? { type: "spring", stiffness: 500, damping: 28 }
-              : jumpSeq > 0
-                ? { duration: 0.62, ease: [0.22, 1, 0.36, 1] }
-                : { type: "spring", stiffness: 360, damping: 24 }
-          }
-        >
-          <motion.svg
-            width="162"
-            height="162"
-            viewBox="0 0 180 180"
-            fill="none"
-            aria-hidden="true"
-            animate={
-              reduce
-                ? undefined
-                : { y: [0, -4, 0] }
-            }
-            transition={{ duration: 3.1, repeat: Infinity, ease: "easeInOut" }}
-          >
-            <defs>
-              <linearGradient id="pipo-body" x1="56" y1="34" x2="124" y2="148" gradientUnits="userSpaceOnUse">
-                <stop offset="0%" stopColor="#8BE0AA" />
-                <stop offset="56%" stopColor="#63C68A" />
-                <stop offset="100%" stopColor="#4BB074" />
-              </linearGradient>
-              <linearGradient id="pipo-belly" x1="90" y1="86" x2="90" y2="142" gradientUnits="userSpaceOnUse">
-                <stop offset="0%" stopColor="#FFFDFB" />
-                <stop offset="100%" stopColor="#FFF1E2" />
-              </linearGradient>
-              <linearGradient id="pipo-beak" x1="90" y1="83" x2="90" y2="100" gradientUnits="userSpaceOnUse">
-                <stop offset="0%" stopColor="#FFC168" />
-                <stop offset="100%" stopColor="#F59E3D" />
-              </linearGradient>
-            </defs>
-
-            {/* Ground shadow */}
-            <motion.ellipse
-              cx="90"
-              cy="148"
-              rx="34"
-              ry="6.5"
-              fill="rgba(43,35,32,0.1)"
-              animate={reduce ? undefined : { scaleX: [1, 0.9, 1], opacity: [0.9, 0.65, 0.9] }}
-              style={{ transformOrigin: "90px 148px" }}
-              transition={{ duration: 3.1, repeat: Infinity, ease: "easeInOut" }}
-            />
-
-            {/* Golden-tangerine feet */}
-            <g fill="#F59E3D" stroke="#2B2320" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
-              <ellipse cx="74" cy="143" rx="10" ry="5.5" />
-              <ellipse cx="106" cy="143" rx="10" ry="5.5" />
-            </g>
-
-            {/* Left wing (double-flaps on poke/celebration) */}
-            <motion.path
-              d="M46 88 C30 92 26 112 36 125 C43 134 52 126 54 114"
-              fill="#5EC085"
-              stroke="#2B2320"
-              strokeWidth="2.3"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              style={{ transformOrigin: "50px 96px" }}
-              animate={
-                reduce
-                  ? undefined
-                  : jumpSeq > 0
-                    ? { rotate: [0, 26, -6, 22, 0] }
-                    : { rotate: [0, 6, 0] }
-              }
-              transition={
-                jumpSeq > 0
-                  ? { duration: 0.62, ease: "easeInOut" }
-                  : { duration: 2.8, repeat: Infinity, ease: "easeInOut" }
-              }
-            />
-
-            {/* Right wing (double-flaps on poke/celebration) */}
-            <motion.path
-              d="M134 88 C150 92 154 112 144 125 C137 134 128 126 126 114"
-              fill="#5EC085"
-              stroke="#2B2320"
-              strokeWidth="2.3"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              style={{ transformOrigin: "130px 96px" }}
-              animate={
-                reduce
-                  ? undefined
-                  : jumpSeq > 0
-                    ? { rotate: [0, -26, 6, -22, 0] }
-                    : { rotate: [0, -6, 0] }
-              }
-              transition={
-                jumpSeq > 0
-                  ? { duration: 0.62, ease: "easeInOut" }
-                  : { duration: 2.8, repeat: Infinity, ease: "easeInOut", delay: 0.1 }
-              }
-            />
-
-            {/* Wiggling ear tufts */}
-            <motion.path
-              d="M52 58 L46 34 C54 38 66 43 72 47 Z"
-              fill="#72CE95"
-              stroke="#2B2320"
-              strokeWidth="2.3"
-              strokeLinejoin="round"
-              style={{ transformOrigin: "62px 52px" }}
-              animate={reduce ? undefined : { rotate: [-2, 4, -2] }}
-              transition={{ duration: 3.4, repeat: Infinity, ease: "easeInOut" }}
-            />
-            <motion.path
-              d="M128 58 L134 34 C126 38 114 43 108 47 Z"
-              fill="#72CE95"
-              stroke="#2B2320"
-              strokeWidth="2.3"
-              strokeLinejoin="round"
-              style={{ transformOrigin: "118px 52px" }}
-              animate={reduce ? undefined : { rotate: [2, -4, 2] }}
-              transition={{ duration: 3.4, repeat: Infinity, ease: "easeInOut", delay: 0.15 }}
-            />
-
-            {/* Plump Sage-Mint Owl Body */}
-            <path
-              d="M90 39 C58 39 42 64 42 97 C42 128 60 144 90 144 C120 144 138 128 138 97 C138 64 122 39 90 39 Z"
-              fill="url(#pipo-body)"
-              stroke="#2B2320"
-              strokeWidth="2.4"
-              strokeLinejoin="round"
-            />
-
-            {/* Soft top head crest feather */}
-            <path
-              d="M84 40 C86 33 94 33 96 40"
-              fill="#8BE0AA"
-              stroke="#2B2320"
-              strokeWidth="2.2"
-              strokeLinecap="round"
-            />
-
-            {/* Cream Belly Patch */}
-            <ellipse cx="90" cy="116" rx="31" ry="24" fill="url(#pipo-belly)" />
-            {/* Tiny mint belly feather scallops */}
-            <path
-              d="M72 114 Q77 119 82 114 M85 121 Q90 126 95 121 M98 114 Q103 119 108 114"
-              stroke="#B2E6C5"
-              strokeWidth="2.4"
-              strokeLinecap="round"
-              fill="none"
-            />
-
-            {/* Soft pastel face mask frames */}
-            <circle cx="71" cy="76" r="20" fill="#B6ECCC" opacity="0.58" />
-            <circle cx="109" cy="76" r="20" fill="#B6ECCC" opacity="0.58" />
-
-            {/* Rosy Cheeks */}
-            <ellipse
-              cx="56"
-              cy="91"
-              rx={saltyAlert ? 8.5 : 6.8}
-              ry={saltyAlert ? 5.2 : 4}
-              fill="#FF9FA8"
-              opacity={saltyAlert ? 0.85 : 0.65}
-            />
-            <ellipse
-              cx="124"
-              cy="91"
-              rx={saltyAlert ? 8.5 : 6.8}
-              ry={saltyAlert ? 5.2 : 4}
-              fill="#FF9FA8"
-              opacity={saltyAlert ? 0.85 : 0.65}
-            />
-
-            {/* Expressive Duolingo-Style Eyes */}
-            {hydratedGoalHit ? (
-              <g stroke="#2B2320" strokeWidth="3" strokeLinecap="round" fill="none">
-                <path d="M59 78 Q71 63 83 78" />
-                <path d="M97 78 Q109 63 121 78" />
-              </g>
-            ) : (
-              <motion.g
-                style={{ transformOrigin: "90px 76px" }}
-                animate={
-                  reduce
-                    ? undefined
-                    : { scaleY: [1, 1, 1, 0.08, 1, 1] }
-                }
-                transition={{
-                  duration: 3.9,
-                  times: [0, 0.45, 0.48, 0.51, 0.54, 1],
-                  repeat: Infinity,
-                  ease: "easeInOut",
-                }}
-              >
-                <circle cx="71" cy="76" r="14.5" fill="#FFFDFB" stroke="#2B2320" strokeWidth="2.1" />
-                <circle cx="109" cy="76" r="14.5" fill="#FFFDFB" stroke="#2B2320" strokeWidth="2.1" />
-
-                {/* Pointer-tracking pupils */}
-                <motion.g style={{ x: eyeX, y: eyeY }}>
-                  <circle cx="72" cy="77" r="6.8" fill="#2B2320" />
-                  <circle cx="108" cy="77" r="6.8" fill="#2B2320" />
-                  <circle cx="69.5" cy="74.2" r="2.5" fill="#FFFDFB" />
-                  <circle cx="105.5" cy="74.2" r="2.5" fill="#FFFDFB" />
-                  <circle cx="74.6" cy="79.5" r="1.1" fill="#FFFDFB" opacity="0.85" />
-                  <circle cx="110.6" cy="79.5" r="1.1" fill="#FFFDFB" opacity="0.85" />
-                </motion.g>
-
-                {/* Pleading worried brows when streak is at risk */}
-                {streakAtRisk && (
-                  <g stroke="#4BB074" strokeWidth="3.6" strokeLinecap="round">
-                    <line x1="58" y1="63" x2="73" y2="66" />
-                    <line x1="122" y1="63" x2="107" y2="66" />
-                  </g>
-                )}
-              </motion.g>
-            )}
-
-            {/* Sweat drop when sodium exceeded */}
-            {saltyAlert && (
-              <path
-                d="M132 54 C132 54 127 61 127 64.5 C127 67.3 129.2 69.5 132 69.5 C134.8 69.5 137 67.3 137 64.5 C137 61 132 54 132 54 Z"
-                fill="#7AC8FA"
-                stroke="#2B2320"
-                strokeWidth="1.6"
-              />
-            )}
-
-            {/* Golden-Tangerine Beak */}
-            {saltyAlert ? (
-              <ellipse
-                cx="90"
-                cy="91"
-                rx="6"
-                ry="5"
-                fill="url(#pipo-beak)"
-                stroke="#2B2320"
-                strokeWidth="2.1"
-              />
-            ) : (
-              <path
-                d="M82 86 C86 82.5 94 82.5 98 86 L92.6 97 C91.4 99.2 88.6 99.2 87.4 97 Z"
-                fill="url(#pipo-beak)"
-                stroke="#2B2320"
-                strokeWidth="2.1"
-                strokeLinejoin="round"
-              />
-            )}
-
-            {/* Small floating hearts/sparkles when poked */}
-            {pokeCount > 0 && !reduce && (
-              <motion.path
-                key={`spark-${pokeCount}`}
-                d="M142 38 L144.5 31 L147 38 L154 40.5 L147 43 L144.5 50 L142 43 L135 40.5 Z"
-                fill="#FFD166"
-                stroke="#2B2320"
-                strokeWidth="1.2"
-                initial={{ opacity: 1, scale: 0.5, y: 8 }}
-                animate={{ opacity: 0, scale: 1.15, y: -10 }}
-                transition={{ duration: 0.72, ease: "easeOut" }}
-                style={{ transformOrigin: "144.5px 40.5px" }}
-              />
-            )}
-          </motion.svg>
-        </motion.div>
-
-        {/* Top-Right Streak Flame Pill */}
-        {hasStreak && (
+      {/* Wake "!" Pop */}
+      <AnimatePresence>
+        {showWakeBang && (
           <motion.span
-            data-testid="streak-pill"
-            animate={
-              streakAtRisk && !reduce
-                ? { scale: [1, 1.06, 1] }
-                : undefined
-            }
-            transition={{ duration: 1.4, repeat: Infinity, ease: "easeInOut" }}
-            className={`absolute right-2.5 top-2.5 z-20 inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-bold tabular-nums shadow-xs ${
-              streakAtRisk
-                ? "border-[#F59EA3] bg-[#FFE8EA] text-[#B42F36]"
-                : "border-[#F5C58A] bg-[#FFF2DF] text-[#B85E0A]"
-            }`}
+            aria-hidden="true"
+            initial={{ opacity: 0, scale: 0.4, y: 6 }}
+            animate={{ opacity: 1, scale: [0.4, 1.25, 1], y: -12 }}
+            exit={{ opacity: 0, scale: 0.7 }}
+            transition={{ duration: 0.35 }}
+            className="pointer-events-none absolute top-3 z-30 text-lg font-extrabold text-[#EE7A5A]"
           >
-            <motion.svg
-              width="12"
-              height="13"
-              viewBox="0 0 16 18"
-              fill="none"
-              aria-hidden="true"
-              style={{ transformOrigin: "8px 16px" }}
-              animate={reduce ? undefined : { scaleY: [1, 1.14, 0.96, 1.08, 1] }}
-              transition={{ duration: 1.2, repeat: Infinity, ease: "easeInOut" }}
-            >
-              <path
-                d="M8.6 1 C8.6 1 13.8 5.4 13.8 10.6 C13.8 14.1 11.2 16.8 8 16.8 C4.8 16.8 2.2 14.1 2.2 10.6 C2.2 8.2 3.5 6.4 4.8 5.2 C4.8 5.2 4.6 7.4 6 8 C5.8 5.4 7.3 2.7 8.6 1 Z"
-                fill={streakAtRisk ? "#DC545B" : "#F58634"}
-              />
-              <path
-                d="M8.3 8.2 C8.3 8.2 10.7 10.3 10.7 12.6 C10.7 14.1 9.5 15.2 8 15.2 C6.5 15.2 5.3 14.1 5.3 12.6 C5.3 11 6.7 9.8 8.3 8.2 Z"
-                fill="#FFD166"
-              />
-            </motion.svg>
-            {streakAtRisk ? `Save ${currentStreak}d` : `${currentStreak}d`}
+            !
           </motion.span>
         )}
+      </AnimatePresence>
 
-        {/* Quiet frosted pill hint on Scan ready */}
-        {!isOnboarding && !bubbleText && (
-          <span className="ios-glass absolute bottom-3 z-20 inline-flex items-center gap-1 rounded-full px-3 py-1 text-[10.5px] font-semibold text-[#2B2320]">
-            Tap Pipo
-          </span>
+      {/* Sleeping "z z Z" Floating Text */}
+      {sleeping && !reduce && (
+        <div aria-hidden="true" className="pointer-events-none absolute right-9 top-9 z-20">
+          {(["z", "z", "Z"] as const).map((letter, idx) => (
+            <motion.span
+              key={idx}
+              className="absolute font-bold text-[#7D716B]"
+              style={{ fontSize: 11 + idx * 3, left: idx * 7 }}
+              initial={{ opacity: 0, y: 0 }}
+              animate={{ opacity: [0, 0.95, 0], y: [0, -30] }}
+              transition={{
+                duration: 2.4,
+                delay: idx * 0.65,
+                repeat: Infinity,
+                ease: "easeOut",
+              }}
+            >
+              {letter}
+            </motion.span>
+          ))}
+        </div>
+      )}
+
+      {/* Falling Water Droplet (drink reaction) */}
+      <AnimatePresence>
+        {showDrop && !reduce && (
+          <motion.svg
+            aria-hidden="true"
+            width="24"
+            height="28"
+            viewBox="0 0 24 28"
+            className="pointer-events-none absolute top-14 z-30"
+            initial={{ y: -70, opacity: 0, scale: 0.85 }}
+            animate={{ y: 38, opacity: [0, 1, 1, 0], scale: [0.9, 1.05, 0.7] }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.45, ease: "easeIn" }}
+          >
+            <path
+              d="M12 2 C12 2 3 13 3 18.5 C3 23.2 7 26.5 12 26.5 C17 26.5 21 23.2 21 18.5 C21 13 12 2 12 2 Z"
+              fill="#4CB4F5"
+              stroke="#2B2320"
+              strokeWidth="2"
+            />
+            <ellipse cx="9" cy="16" rx="2" ry="3.5" fill="#FFFFFF" opacity="0.7" />
+          </motion.svg>
         )}
-      </button>
+      </AnimatePresence>
+
+      {/* Drink Sparkles */}
+      <AnimatePresence>
+        {showDrinkSparkles && !reduce && (
+          <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-20">
+            {[
+              { left: 32, top: 44 },
+              { left: 162, top: 52 },
+            ].map((pos, i) => (
+              <motion.svg
+                key={i}
+                width="18"
+                height="18"
+                viewBox="0 0 20 20"
+                className="absolute"
+                style={{ left: pos.left, top: pos.top }}
+                initial={{ opacity: 0, scale: 0.3, y: 6 }}
+                animate={{ opacity: [0, 1, 0], scale: [0.4, 1.2, 0.8], y: -12 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.75, delay: i * 0.12 }}
+              >
+                <path
+                  d="M10 1 L12 8 L19 10 L12 12 L10 19 L8 12 L1 10 L8 8 Z"
+                  fill="#67C6FF"
+                  stroke="#2B2320"
+                  strokeWidth="1.2"
+                />
+              </motion.svg>
+            ))}
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* Flying Crumb Particles (eat reaction) */}
+      <AnimatePresence>
+        {showCrumbs && !reduce && (
+          <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center">
+            {CRUMB_OFFSETS.map((c, idx) => (
+              <motion.span
+                key={idx}
+                initial={{ x: 0, y: 20, opacity: 1, scale: 0.8 }}
+                animate={{ x: c.x, y: [20, c.peakY, c.endY], opacity: [1, 1, 0], scale: [0.9, 1.1, 0.6] }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.6, delay: idx * 0.06, ease: "easeOut" }}
+                style={{ width: c.r * 2, height: c.r * 2, backgroundColor: c.color }}
+                className="absolute rounded-full border border-[#2B2320]/40"
+              />
+            ))}
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* Celebrate 14-Piece Confetti Burst */}
+      <AnimatePresence>
+        {showConfetti && !reduce && (
+          <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center">
+            {CONFETTI_PIECES.map((piece, idx) => {
+              const rad = (piece.angle * Math.PI) / 180;
+              const tx = Math.cos(rad) * piece.dist;
+              const ty = Math.sin(rad) * piece.dist;
+              return (
+                <motion.span
+                  key={idx}
+                  initial={{ x: 0, y: 0, opacity: 1, scale: 0.5, rotate: 0 }}
+                  animate={{
+                    x: tx,
+                    y: [0, ty - 40, ty + 70],
+                    opacity: [1, 1, 0],
+                    scale: [0.7, 1.15, 0.85],
+                    rotate: piece.rot,
+                  }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 1.1, delay: idx * 0.015, ease: [0.22, 1, 0.36, 1] }}
+                  className="absolute"
+                >
+                  {piece.shape === "star" ? (
+                    <svg width="11" height="11" viewBox="0 0 14 14" fill={piece.color}>
+                      <path d="M7 0 L8.8 4.8 L14 5.2 L9.8 8.3 L11.2 13.4 L7 10.4 L2.8 13.4 L4.2 8.3 L0 5.2 L5.2 4.8 Z" />
+                    </svg>
+                  ) : piece.shape === "rect" ? (
+                    <span
+                      style={{ backgroundColor: piece.color }}
+                      className="block h-2 w-3 rounded-[3px]"
+                    />
+                  ) : (
+                    <span
+                      style={{ backgroundColor: piece.color }}
+                      className="block h-2.5 w-2.5 rounded-full"
+                    />
+                  )}
+                </motion.span>
+              );
+            })}
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* Dynamic Ground Shadow tied to hopY */}
+      <motion.div
+        aria-hidden="true"
+        style={{
+          scaleX: shadowScale,
+          scaleY: shadowScale,
+          opacity: shadowOpacity,
+        }}
+        className="pointer-events-none absolute bottom-[28px] z-0 h-3.5 w-[96px] rounded-full bg-[#2B2320]/14"
+      />
+
+      {/* Interactive Draggable / Squishable Mochi Button */}
+      <motion.button
+        ref={mascotBtnRef}
+        type="button"
+        data-testid="sculpt-hero"
+        aria-label="Mochi, your de-bloat buddy. Tap, drag or fling me"
+        drag={!reduce}
+        dragSnapToOrigin
+        dragElastic={0.55}
+        dragConstraints={containerRef}
+        dragTransition={{ bounceStiffness: 420, bounceDamping: 13 }}
+        style={{ x: dragX, y: dragY }}
+        onPointerDown={() => {
+          resetSleepTimer();
+          setPressing(true);
+          if (!reduce) {
+            trackCtrl(
+              animate(squash, 0.16, { type: "spring", stiffness: 700, damping: 30 }),
+            );
+          }
+        }}
+        onPointerUp={() => {
+          setPressing(false);
+          if (!draggingRef.current && !reduce) {
+            jiggle(2.5);
+          }
+        }}
+        onPointerCancel={() => {
+          setPressing(false);
+          if (!draggingRef.current && !reduce) {
+            jiggle(2);
+          }
+        }}
+        onDragStart={() => {
+          draggedRef.current = true;
+          draggingRef.current = true;
+          setDragging(true);
+          setPressing(false);
+          setSleeping(false);
+          feedbackSelect();
+        }}
+        onDragEnd={() => {
+          draggingRef.current = false;
+          setDragging(false);
+          showBubble("Wheee!", 2000, true);
+          scheduleTimeout(() => {
+            jiggle(4);
+            setDragHappy(true);
+            scheduleTimeout(() => setDragHappy(false), 800);
+          }, 260);
+          if (dragClearTimerRef.current) window.clearTimeout(dragClearTimerRef.current);
+          dragClearTimerRef.current = window.setTimeout(() => {
+            draggedRef.current = false;
+          }, 120);
+        }}
+        onClick={() => {
+          if (draggedRef.current) {
+            draggedRef.current = false;
+            return;
+          }
+          void runPoke();
+        }}
+        className="relative z-10 mt-2 flex h-[176px] w-[176px] cursor-grab items-center justify-center rounded-full bg-transparent outline-none select-none active:cursor-grabbing focus-visible:ring-2 focus-visible:ring-[#EE7A5A]/70 focus-visible:ring-offset-4 focus-visible:ring-offset-[#FAF4EE]"
+      >
+        {/* Hop, Spin, Tilt & Shiver Physics Layer */}
+        <motion.div
+          style={{
+            y: hopY,
+            x: shiverX,
+            rotate: spin,
+          }}
+          className="flex items-center justify-center"
+        >
+          {/* Jelly Squash / Stretch + Tilt Layer */}
+          <motion.div
+            style={{
+              scaleX,
+              scaleY,
+              rotate: tilt,
+              transformOrigin: "50% 92%",
+            }}
+          >
+            {/* Continuous Composed Breathing Loop */}
+            <motion.div
+              animate={
+                reduce
+                  ? undefined
+                  : { scaleY: [1, 1.035, 1], scaleX: [1, 0.985, 1] }
+              }
+              transition={{
+                duration: sleeping ? 3.6 : 2.4,
+                repeat: Infinity,
+                ease: "easeInOut",
+              }}
+              style={{ transformOrigin: "50% 92%" }}
+            >
+              <Mochi
+                size={170}
+                expression={resolvedExpr}
+                mouth={resolvedMouth}
+                arms={resolvedArms}
+                blink={allowBlink}
+                blush={resolvedBlush}
+                sweat={resolvedSweat}
+                brows={resolvedBrows}
+                pupilX={pupilX}
+                pupilY={pupilY}
+              />
+            </motion.div>
+          </motion.div>
+        </motion.div>
+      </motion.button>
+
+      {/* Top-Right Streak Flame Pill */}
+      {hasStreak && (
+        <motion.span
+          key={`streak-${streakPopSeq}`}
+          data-testid="streak-pill"
+          initial={streakPopSeq > 0 && !reduce ? { scale: 1.4 } : false}
+          animate={
+            streakAtRisk && !reduce
+              ? { scale: [1, 1.06, 1] }
+              : { scale: 1 }
+          }
+          transition={
+            streakAtRisk
+              ? { duration: 1.4, repeat: Infinity, ease: "easeInOut" }
+              : { type: "spring", stiffness: 360, damping: 16 }
+          }
+          className={`pointer-events-none absolute right-2 top-2 z-20 inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-bold tabular-nums shadow-xs ${
+            streakAtRisk
+              ? "border-[#F59EA3] bg-[#FFE8EA] text-[#B42F36]"
+              : "border-[#F5C58A] bg-[#FFF2DF] text-[#B85E0A]"
+          }`}
+        >
+          <motion.svg
+            width="12"
+            height="13"
+            viewBox="0 0 16 18"
+            fill="none"
+            aria-hidden="true"
+            style={{ transformBox: "fill-box", originX: 0.5, originY: 0.9 }}
+            animate={reduce ? undefined : { scaleY: [1, 1.14, 0.96, 1.08, 1] }}
+            transition={{ duration: 1.2, repeat: Infinity, ease: "easeInOut" }}
+          >
+            <path
+              d="M8.6 1 C8.6 1 13.8 5.4 13.8 10.6 C13.8 14.1 11.2 16.8 8 16.8 C4.8 16.8 2.2 14.1 2.2 10.6 C2.2 8.2 3.5 6.4 4.8 5.2 C4.8 5.2 4.6 7.4 6 8 C5.8 5.4 7.3 2.7 8.6 1 Z"
+              fill={streakAtRisk ? "#DC545B" : "#F58634"}
+            />
+            <path
+              d="M8.3 8.2 C8.3 8.2 10.7 10.3 10.7 12.6 C10.7 14.1 9.5 15.2 8 15.2 C6.5 15.2 5.3 14.1 5.3 12.6 C5.3 11 6.7 9.8 8.3 8.2 Z"
+              fill="#FFD166"
+            />
+          </motion.svg>
+          {streakAtRisk ? `Save ${currentStreak}d` : `${currentStreak}d`}
+        </motion.span>
+      )}
     </div>
   );
 }

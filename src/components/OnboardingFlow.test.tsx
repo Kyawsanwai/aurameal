@@ -44,7 +44,7 @@ describe("SculptHero and 4-step pastel OnboardingFlow", () => {
         streak={{ currentStreak: 3, bestStreak: 5, loggedToday: true, streakAtRisk: false }}
       />,
     );
-    expect(screen.getByRole("button", { name: /tap pipo the owl/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /mochi/i })).toBeInTheDocument();
     expect(screen.getByTestId("streak-pill")).toHaveTextContent("3d");
   });
 

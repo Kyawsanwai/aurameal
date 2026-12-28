@@ -274,14 +274,14 @@ describe("SculptScan pastel App shell with Water Counter & Alerts", () => {
     expect(await screen.findByTestId("guided-tour")).toBeInTheDocument();
   });
 
-  it("pokes Pipo owl, ignites streak on water log, toggles streak reminder, and sends test alerts", async () => {
+  it("pokes Mochi mascot, ignites streak on water log, toggles streak reminder, and sends test alerts", async () => {
     const user = userEvent.setup();
     seedApp();
     render(<App />);
 
-    const pipo = await screen.findByTestId("sculpt-hero");
-    await user.click(pipo);
-    expect(await screen.findByTestId("pipo-bubble")).toBeInTheDocument();
+    const mochi = await screen.findByTestId("sculpt-hero");
+    await user.click(mochi);
+    expect(await screen.findByTestId("mascot-bubble")).toBeInTheDocument();
 
     // Quick-add +250 ml from Scan ready screen -> ignites day 1 streak!
     await user.click(screen.getByRole("button", { name: /\+250 ml Water/i }));
@@ -390,7 +390,9 @@ describe("SculptScan pastel App shell with Water Counter & Alerts", () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(1600);
     });
-    expect(screen.getByTestId("scan-laser")).toBeInTheDocument();
+    expect(screen.getByTestId("scan-overlay")).toBeInTheDocument();
+    expect(screen.getAllByTestId("scan-tag")).toHaveLength(4);
+    expect(screen.getByTestId("scan-mochi")).toBeInTheDocument();
     expect(screen.getByTestId("scan-status-pill")).toHaveTextContent(/Estimating calories/i);
     expect(screen.queryByTestId("thinking-orb")).not.toBeInTheDocument();
     expect(screen.getByTestId("border-beam")).toHaveAttribute("data-active", "false");

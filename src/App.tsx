@@ -27,6 +27,7 @@ import { HistoryTab } from "@/components/HistoryTab";
 import { IosSheet } from "@/components/IosSheet";
 import { OnboardingFlow, type OnboardingStep } from "@/components/OnboardingFlow";
 import { ScanTab, type ScanSheetType, type ScanStage } from "@/components/ScanTab";
+import type { MascotReaction, MascotReactionType } from "@/components/SculptHero";
 import { SettingsDialog } from "@/components/SettingsDialog";
 import { TodayTab } from "@/components/TodayTab";
 import { WaterSheet } from "@/components/WaterSheet";
@@ -114,7 +115,15 @@ export default function App() {
     loggedToday: false,
     streakAtRisk: false,
   });
-  const [streakCelebrateKey, setStreakCelebrateKey] = useState(0);
+  const [mascotReactions, setMascotReactions] = useState<MascotReaction[]>([]);
+  const reactionIdRef = useRef(0);
+
+  const pushReaction = useCallback((type: MascotReactionType) => {
+    setMascotReactions((prev) => [
+      ...prev.slice(-3),
+      { id: ++reactionIdRef.current, type, at: Date.now() },
+    ]);
+  }, []);
 
   const [onboardingStep, setOnboardingStep] = useState<OnboardingStep>(0);
   const [replayingOnboarding, setReplayingOnboarding] = useState(false);
@@ -221,7 +230,7 @@ export default function App() {
       }
 
       if (opts.celebrate && !prevStreak.loggedToday && nextStreak.loggedToday) {
-        setStreakCelebrateKey((k) => k + 1);
+        pushReaction("celebrate");
         feedbackSuccess();
         if (!opts.suppressIsland) {
           flashIsland(
@@ -236,7 +245,7 @@ export default function App() {
       void syncStreakReminder(activeSettings.waterReminders, nextStreak);
       return nextStreak;
     },
-    [flashIsland],
+    [flashIsland, pushReaction],
   );
 
   // Sync audio-haptic preference
@@ -357,6 +366,7 @@ export default function App() {
       const prevTotal = computeWaterTotal(waterEntries);
       const nextEntries = await addWaterEntry(activeKey, amountMl);
       setWaterEntries(nextEntries);
+      pushReaction("drink");
       void refreshHistory();
       const nextTotal = computeWaterTotal(nextEntries);
       if (prevTotal < targets.waterMl && nextTotal >= targets.waterMl) {
@@ -371,7 +381,7 @@ export default function App() {
       }
       void refreshStreak({ celebrate: true });
     },
-    [flashIsland, refreshHistory, refreshStreak, targets.waterMl, waterEntries],
+    [flashIsland, pushReaction, refreshHistory, refreshStreak, targets.waterMl, waterEntries],
   );
 
   const handleUndoWater = useCallback(async () => {
@@ -442,7 +452,7 @@ export default function App() {
     const title = current > 0 ? `Save your ${current}-day streak!` : "Start your SculptScan streak!";
     const body =
       current > 0
-        ? "Pipo misses you — log a meal or 250 ml of water before midnight."
+        ? "Mochi misses you — log a meal or 250 ml of water before midnight."
         : "Scan a meal or drink 250 ml of water to ignite day 1.";
     const outcome = await sendInstantAlert(title, body);
     if (outcome === "sent_native") {
@@ -634,6 +644,7 @@ export default function App() {
       flashIsland("logged", `Logged ${meal.mealName}`);
     }
 
+    pushReaction("eat");
     void refreshStreak({ celebrate: true, suppressIsland: highSodiumTriggered });
     handleRescan();
   }, [
@@ -647,6 +658,7 @@ export default function App() {
     note,
     photo,
     portion,
+    pushReaction,
     refreshHistory,
     refreshStreak,
     settings.waterReminders.sodiumAlertEnabled,
@@ -1083,7 +1095,7 @@ export default function App() {
                   todayWaterMl={todayWaterMl}
                   targets={targets}
                   streak={streak}
-                  streakCelebrateKey={streakCelebrateKey}
+                  mascotReactions={mascotReactions}
                   lightboxOpen={lightboxOpen}
                   onLightboxChange={setLightboxOpen}
                   activeSheet={scanSheet}
