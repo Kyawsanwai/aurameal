@@ -3,9 +3,9 @@ import { Joyride, STATUS, type EventData, type Step } from "react-joyride";
 const TOUR_STEPS: Step[] = [
   {
     target: '[data-tour="orb-scan"]',
-    title: "Meet Mochi & live rings",
+    title: "Daily rings & streak",
     content:
-      "Poke, drag or fling Mochi — it reacts to your water, meals and streak. Outer peach ring = calories, inner sky ring = water.",
+      "Track calories left, protein, sodium cap, water, and your 7-day streak at a glance. Tap the main card to switch between remaining and eaten.",
     placement: "bottom",
     skipBeacon: true,
   },

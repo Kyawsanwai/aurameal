@@ -144,7 +144,7 @@ export async function syncStreakReminder(
     streak.currentStreak > 0
       ? streak.loggedToday
         ? `Scan a meal or drink 250 ml of water to hit day ${streak.currentStreak + 1}.`
-        : "Mochi misses you — log a meal or 250 ml of water before midnight."
+        : "Log a meal or 250 ml of water before midnight to protect your streak."
       : "Scan one meal or log 250 ml of water to ignite day 1.";
 
   if (streak.loggedToday) {

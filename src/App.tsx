@@ -27,7 +27,7 @@ import { HistoryTab } from "@/components/HistoryTab";
 import { IosSheet } from "@/components/IosSheet";
 import { OnboardingFlow, type OnboardingStep } from "@/components/OnboardingFlow";
 import { ScanTab, type ScanSheetType, type ScanStage } from "@/components/ScanTab";
-import type { MascotReaction, MascotReactionType } from "@/components/SculptHero";
+import type { HeroDayDot } from "@/components/SculptHero";
 import { SettingsDialog } from "@/components/SettingsDialog";
 import { TodayTab } from "@/components/TodayTab";
 import { WaterSheet } from "@/components/WaterSheet";
@@ -115,15 +115,7 @@ export default function App() {
     loggedToday: false,
     streakAtRisk: false,
   });
-  const [mascotReactions, setMascotReactions] = useState<MascotReaction[]>([]);
-  const reactionIdRef = useRef(0);
-
-  const pushReaction = useCallback((type: MascotReactionType) => {
-    setMascotReactions((prev) => [
-      ...prev.slice(-3),
-      { id: ++reactionIdRef.current, type, at: Date.now() },
-    ]);
-  }, []);
+  const [streakPulseKey, setStreakPulseKey] = useState(0);
 
   const [onboardingStep, setOnboardingStep] = useState<OnboardingStep>(0);
   const [replayingOnboarding, setReplayingOnboarding] = useState(false);
@@ -230,7 +222,7 @@ export default function App() {
       }
 
       if (opts.celebrate && !prevStreak.loggedToday && nextStreak.loggedToday) {
-        pushReaction("celebrate");
+        setStreakPulseKey((k) => k + 1);
         feedbackSuccess();
         if (!opts.suppressIsland) {
           flashIsland(
@@ -245,7 +237,7 @@ export default function App() {
       void syncStreakReminder(activeSettings.waterReminders, nextStreak);
       return nextStreak;
     },
-    [flashIsland, pushReaction],
+    [flashIsland],
   );
 
   // Sync audio-haptic preference
@@ -366,7 +358,6 @@ export default function App() {
       const prevTotal = computeWaterTotal(waterEntries);
       const nextEntries = await addWaterEntry(activeKey, amountMl);
       setWaterEntries(nextEntries);
-      pushReaction("drink");
       void refreshHistory();
       const nextTotal = computeWaterTotal(nextEntries);
       if (prevTotal < targets.waterMl && nextTotal >= targets.waterMl) {
@@ -381,7 +372,7 @@ export default function App() {
       }
       void refreshStreak({ celebrate: true });
     },
-    [flashIsland, pushReaction, refreshHistory, refreshStreak, targets.waterMl, waterEntries],
+    [flashIsland, refreshHistory, refreshStreak, targets.waterMl, waterEntries],
   );
 
   const handleUndoWater = useCallback(async () => {
@@ -452,7 +443,7 @@ export default function App() {
     const title = current > 0 ? `Save your ${current}-day streak!` : "Start your SculptScan streak!";
     const body =
       current > 0
-        ? "Mochi misses you — log a meal or 250 ml of water before midnight."
+        ? "Log a meal or 250 ml of water before midnight to protect your streak."
         : "Scan a meal or drink 250 ml of water to ignite day 1.";
     const outcome = await sendInstantAlert(title, body);
     if (outcome === "sent_native") {
@@ -644,7 +635,6 @@ export default function App() {
       flashIsland("logged", `Logged ${meal.mealName}`);
     }
 
-    pushReaction("eat");
     void refreshStreak({ celebrate: true, suppressIsland: highSodiumTriggered });
     handleRescan();
   }, [
@@ -658,7 +648,6 @@ export default function App() {
     note,
     photo,
     portion,
-    pushReaction,
     refreshHistory,
     refreshStreak,
     settings.waterReminders.sodiumAlertEnabled,
@@ -785,6 +774,21 @@ export default function App() {
 
   const dailyTotals = useMemo(() => computeDailyTotals(meals), [meals]);
   const todayWaterMl = useMemo(() => computeWaterTotal(waterEntries), [waterEntries]);
+  const recentHeroDays = useMemo<HeroDayDot[]>(
+    () =>
+      historyDays.map((day) => {
+        const isToday = day.dateKey === dateKey;
+        const dayMeals = isToday ? meals : day.meals;
+        const dayWater = isToday ? todayWaterMl : day.waterMl;
+        return {
+          dateKey: day.dateKey,
+          shortDay: day.shortDay,
+          active: dayMeals.length > 0 || dayWater >= 250,
+          isToday,
+        };
+      }),
+    [dateKey, historyDays, meals, todayWaterMl],
+  );
   const waterRatio = targets.waterMl > 0 ? Math.min(1, todayWaterMl / targets.waterMl) : 0;
   const kcalRemaining = Math.max(0, Math.round(targets.calories - dailyTotals.calories));
   const sodiumStatus = getSodiumStatus(dailyTotals.sodium, targets.sodium);
@@ -999,7 +1003,7 @@ export default function App() {
               }
             >
               <DynamicIslandView id="analyzing" className="px-4 py-2">
-                <div className="flex items-center gap-2.5 text-xs font-medium text-[#FFFDFB]">
+                <div className="flex items-center gap-2.5 whitespace-nowrap text-xs font-medium text-[#FFFDFB]">
                   {showThinkingOrb ? (
                     <ThinkingOrb state="working" size={20} theme="dark" color="#FFB093" />
                   ) : (
@@ -1091,11 +1095,13 @@ export default function App() {
                   showBorderBeam={showBorderBeam}
                   captureError={captureError}
                   todayCalories={dailyTotals.calories}
+                  todayProtein={dailyTotals.protein}
                   todaySodium={dailyTotals.sodium}
                   todayWaterMl={todayWaterMl}
                   targets={targets}
                   streak={streak}
-                  mascotReactions={mascotReactions}
+                  recentDays={recentHeroDays}
+                  streakPulseKey={streakPulseKey}
                   lightboxOpen={lightboxOpen}
                   onLightboxChange={setLightboxOpen}
                   activeSheet={scanSheet}

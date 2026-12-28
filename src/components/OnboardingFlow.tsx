@@ -206,7 +206,7 @@ export function OnboardingFlow({
               }}
               className="absolute inset-0 flex flex-col items-center justify-center text-center"
             >
-              <div className="pb-5">
+              <div className="w-full pb-4">
                 <SculptHero variant="onboarding" />
               </div>
               <h1 className="text-[32px] font-semibold leading-[1.06] tracking-[-0.03em] text-[#2B2320]">

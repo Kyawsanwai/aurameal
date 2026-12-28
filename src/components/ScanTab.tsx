@@ -55,7 +55,7 @@ import {
 import { IngredientEditDialog } from "./IngredientEditDialog";
 import { IosSheet } from "./IosSheet";
 import { ScanningOverlay } from "./ScanningOverlay";
-import { SculptHero, type MascotReaction } from "./SculptHero";
+import { SculptHero, type HeroDayDot } from "./SculptHero";
 
 export type ScanStage = "ready" | "staged" | "analyzing" | "results";
 export type ScanSheetType = "ingredients" | "tweaks" | null;
@@ -74,11 +74,13 @@ export interface ScanTabProps {
   showBorderBeam: boolean;
   captureError: string | null;
   todayCalories: number;
+  todayProtein: number;
   todaySodium: number;
   todayWaterMl: number;
   targets: DailyTargets;
   streak?: StreakStats;
-  mascotReactions?: MascotReaction[];
+  recentDays?: HeroDayDot[];
+  streakPulseKey?: number;
   lightboxOpen: boolean;
   onLightboxChange: (open: boolean) => void;
   activeSheet: ScanSheetType;
@@ -119,11 +121,13 @@ export function ScanTab({
   showBorderBeam,
   captureError,
   todayCalories,
+  todayProtein,
   todaySodium,
   todayWaterMl,
   targets,
   streak,
-  mascotReactions,
+  recentDays,
+  streakPulseKey = 0,
   lightboxOpen,
   onLightboxChange,
   activeSheet,
@@ -160,9 +164,6 @@ export function ScanTab({
     ? getSodiumStatus(todaySodium + mealTotals.sodium, targets.sodium)
     : "ok";
   const currentSodiumStatus = getSodiumStatus(todaySodium, targets.sodium);
-  const kcalRemaining = Math.max(0, Math.round(targets.calories - todayCalories));
-  const waterPct =
-    targets.waterMl > 0 ? Math.min(100, Math.round((todayWaterMl / targets.waterMl) * 100)) : 0;
 
   const canLogMeal =
     analysis !== null && (items.length > 0 || usedRawFallback) && mealTotals !== null;
@@ -341,36 +342,25 @@ export function ScanTab({
             <motion.div
               key="stage-ready"
               {...stageMotionProps}
-              className="absolute inset-0 flex flex-col items-center justify-between py-2"
+              className="absolute inset-0 flex flex-col justify-between gap-2.5 py-1.5"
             >
-              <div />
-              <div data-tour="orb-scan" className="flex flex-col items-center text-center">
+              <div data-tour="orb-scan" className="w-full">
                 <SculptHero
                   variant="scan"
                   calories={todayCalories}
                   calorieGoal={targets.calories}
+                  protein={todayProtein}
+                  proteinGoal={targets.protein}
+                  sodium={todaySodium}
+                  sodiumGoal={targets.sodium}
                   waterMl={todayWaterMl}
                   waterGoalMl={targets.waterMl}
                   sodiumStatus={currentSodiumStatus}
                   streak={streak}
-                  reactions={mascotReactions}
+                  recentDays={recentDays}
+                  streakPulseKey={streakPulseKey}
+                  onOpenWaterSheet={onOpenWaterSheet}
                 />
-                <h1 className="mt-5 text-[28px] font-semibold leading-[1.08] tracking-[-0.03em] text-[#2B2320]">
-                  Scan Meal
-                </h1>
-                <p className="mt-1 text-[13px] font-medium text-[#7D716B] tabular-nums">
-                  {formatWhole(kcalRemaining)} kcal left ·{" "}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      feedbackTap();
-                      onOpenWaterSheet();
-                    }}
-                    className="font-semibold text-[#1D6FA8] underline decoration-[#3BA3E8]/40 underline-offset-2"
-                  >
-                    {waterPct}% water
-                  </button>
-                </p>
               </div>
 
               <div className="w-full space-y-2.5 pb-1">

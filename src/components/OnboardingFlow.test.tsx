@@ -29,22 +29,27 @@ function OnboardingHarness({
 }
 
 describe("SculptHero and 4-step pastel OnboardingFlow", () => {
-  it("renders cute live illustration hero for onboarding and interactive scan variants", () => {
+  it("renders Cal AI hero ring card, mini rings, and streak strip for onboarding and scan variants", () => {
     const { rerender } = render(<SculptHero variant="onboarding" />);
-    expect(screen.getByTestId("sculpt-hero")).toBeInTheDocument();
+    expect(screen.getByTestId("sculpt-hero")).toHaveTextContent(/Calories left/i);
 
     rerender(
       <SculptHero
         variant="scan"
         calories={400}
         calorieGoal={1800}
+        protein={45}
+        proteinGoal={120}
+        sodium={600}
+        sodiumGoal={1800}
         waterMl={1000}
         waterGoalMl={2500}
         sodiumStatus="ok"
         streak={{ currentStreak: 3, bestStreak: 5, loggedToday: true, streakAtRisk: false }}
       />,
     );
-    expect(screen.getByRole("button", { name: /mochi/i })).toBeInTheDocument();
+    expect(screen.getByTestId("sculpt-hero")).toHaveTextContent(/Calories left/i);
+    expect(screen.getByTestId("streak-strip")).toBeInTheDocument();
     expect(screen.getByTestId("streak-pill")).toHaveTextContent("3d");
   });
 

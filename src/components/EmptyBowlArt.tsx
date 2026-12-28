@@ -3,7 +3,7 @@ export interface EmptyBowlArtProps {
   className?: string;
 }
 
-/** Cute sleepy pastel bowl waiting for the next meal (matches Mochi in SculptHero). */
+/** Soft pastel empty bowl illustration shown when no meals are logged yet. */
 export function EmptyBowlArt({ size = 88, className }: EmptyBowlArtProps) {
   return (
     <svg

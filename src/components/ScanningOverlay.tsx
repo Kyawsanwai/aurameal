@@ -1,15 +1,6 @@
 import { Sparkles } from "lucide-react";
-import {
-  animate,
-  motion,
-  useMotionValue,
-  useReducedMotion,
-  useSpring,
-  useTransform,
-  useVelocity,
-} from "motion/react";
-import { useEffect, useRef, useState } from "react";
-import { Mochi } from "./mascot/Mochi";
+import { motion, useReducedMotion } from "motion/react";
+import { useEffect, useState } from "react";
 
 export interface ScanningOverlayProps {
   photoSrc: string;
@@ -30,84 +21,17 @@ const INGREDIENT_TAGS = [
   { label: "Sodium", color: "#DC545B", x: 70, y: 66 },
 ] as const;
 
-/** AI-vision colour-reveal scan wipe, shimmering dot grid, nutrient tags, and walking mini Mochi. */
+/** Clean AI-vision colour-reveal scan wipe, shimmering dot grid, pulsing nutrient tags, and status pill. */
 export function ScanningOverlay({ photoSrc, retryStatus }: ScanningOverlayProps) {
   const reduce = useReducedMotion() ?? false;
   const [phaseIdx, setPhaseIdx] = useState(0);
-  const [blink, setBlink] = useState(false);
-  const [trackWidth, setTrackWidth] = useState(280);
-  const trackRef = useRef<HTMLDivElement | null>(null);
 
-  // Walking mini Mochi physics
-  const walkX = useMotionValue(0);
-  const walkVx = useVelocity(walkX);
-  const rawLookX = useTransform<number, number>(walkVx, (v) =>
-    v > 6 ? 4 : v < -6 ? -4 : 0,
-  );
-  const lookX = useSpring(rawLookX, { stiffness: 260, damping: 24 });
-  const lookY = useMotionValue(-2.5);
-
-  // Cycle scan status phases every 1350ms
   useEffect(() => {
     const id = window.setInterval(() => {
       setPhaseIdx((idx) => (idx + 1) % SCAN_PHASES.length);
     }, 1350);
     return () => window.clearInterval(id);
   }, []);
-
-  // Measure Mochi walk track width once (with ResizeObserver fallback)
-  useEffect(() => {
-    const el = trackRef.current;
-    if (!el) return;
-    const measure = () => {
-      const w = el.clientWidth;
-      if (w > 84) setTrackWidth(w);
-    };
-    measure();
-    if (typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver(measure);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
-
-  // Drive continuous horizontal walk across the track
-  useEffect(() => {
-    if (reduce) {
-      walkX.set(Math.max(0, (trackWidth - 84) / 2));
-      return;
-    }
-    const maxX = Math.max(24, trackWidth - 84);
-    const ctrl = animate(walkX, [0, maxX, 0], {
-      duration: 4.8,
-      ease: "easeInOut",
-      repeat: Infinity,
-    });
-    return () => ctrl.stop();
-  }, [reduce, trackWidth, walkX]);
-
-  // Random blink for mini Mochi
-  useEffect(() => {
-    if (reduce) return;
-    let mounted = true;
-    let timerId: number | null = null;
-    let closeId: number | null = null;
-    const schedule = () => {
-      timerId = window.setTimeout(() => {
-        if (!mounted) return;
-        setBlink(true);
-        closeId = window.setTimeout(() => {
-          if (mounted) setBlink(false);
-        }, 90);
-        schedule();
-      }, 2200 + Math.random() * 2400);
-    };
-    schedule();
-    return () => {
-      mounted = false;
-      if (timerId) window.clearTimeout(timerId);
-      if (closeId) window.clearTimeout(closeId);
-    };
-  }, [reduce]);
 
   const statusText = retryStatus
     ? `Retrying (${retryStatus})…`
@@ -127,12 +51,6 @@ export function ScanningOverlay({ photoSrc, retryStatus }: ScanningOverlayProps)
         initial={reduce ? { opacity: 0 } : { clipPath: "inset(0 0 100% 0)" }}
         animate={reduce ? { opacity: 1 } : { clipPath: "inset(0 0 0% 0)" }}
         transition={{ duration: reduce ? 0.35 : 2.4, ease: "easeInOut" }}
-      />
-
-      {/* Subtle bottom scrim so mini Mochi reads cleanly */}
-      <div
-        aria-hidden="true"
-        className="absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-[#262120]/55 via-[#262120]/18 to-transparent"
       />
 
       {/* Glowing Scan Band + Dotted Shimmer Grid */}
@@ -260,44 +178,6 @@ export function ScanningOverlay({ photoSrc, retryStatus }: ScanningOverlayProps)
             transition={{ duration: reduce ? 0.2 : 9, ease: "easeOut" }}
           />
         </div>
-      </div>
-
-      {/* Walking Mini Mochi with Magnifier */}
-      <div
-        ref={trackRef}
-        className="absolute inset-x-2 bottom-1 z-20 h-[90px] overflow-visible"
-      >
-        <motion.div
-          data-testid="scan-mochi"
-          style={{ x: walkX }}
-          className="relative flex h-[90px] w-[84px] flex-col items-center justify-end"
-        >
-          <span
-            aria-hidden="true"
-            className="absolute bottom-1 h-2.5 w-12 rounded-full bg-[#262120]/35"
-          />
-          <motion.div
-            animate={
-              reduce
-                ? undefined
-                : { y: [0, -6, 0], rotate: [-4, 4, -4] }
-            }
-            transition={{
-              y: { duration: 0.36, repeat: Infinity, ease: "easeInOut" },
-              rotate: { duration: 0.72, repeat: Infinity, ease: "easeInOut" },
-            }}
-          >
-            <Mochi
-              size={84}
-              expression="normal"
-              mouth={phaseIdx % 2 === 0 ? "o" : "smile"}
-              arms="magnifier"
-              blink={blink}
-              pupilX={lookX}
-              pupilY={lookY}
-            />
-          </motion.div>
-        </motion.div>
       </div>
     </div>
   );
