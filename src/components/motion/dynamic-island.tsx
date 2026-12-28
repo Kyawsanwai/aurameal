@@ -178,7 +178,7 @@ export function DynamicIsland({
         // island in its parent (like under a notch) to complete the effect.
         className={cn(
           "relative inline-flex items-start justify-center overflow-hidden",
-          "border border-white/14 bg-[#18181B]/90 text-white shadow-2xl",
+          "border border-[#2B2320]/10 bg-[#262120] text-[#FFFDFB] shadow-[0_10px_28px_rgba(43,35,32,0.22)]",
           className,
         )}
       >

@@ -10,8 +10,15 @@ import {
   type LoggedMeal,
   type MacroTotals,
   type UserProfile,
+  type WaterEntry,
+  type WaterReminderSettings,
 } from "../types/nutrition";
-import { clampUserProfile, computeDailyTotals } from "./nutrition";
+import {
+  clampUserProfile,
+  clampWaterReminders,
+  computeDailyTotals,
+  computeWaterTotal,
+} from "./nutrition";
 
 export interface DayHistoryEntry {
   dateKey: string;
@@ -20,6 +27,7 @@ export interface DayHistoryEntry {
   fullDate: string;
   meals: LoggedMeal[];
   totals: MacroTotals;
+  waterMl: number;
 }
 
 export const SETTINGS_KEY = "sculptscan_settings";
@@ -97,6 +105,10 @@ export function getLogsKey(dateKey: string): string {
   return `sculptscan_logs_${dateKey}`;
 }
 
+export function getWaterKey(dateKey: string): string {
+  return `sculptscan_water_${dateKey}`;
+}
+
 function clampField(value: unknown, fallback: number, min: number, max: number): number {
   const num = typeof value === "number" ? value : Number(value);
   if (!Number.isFinite(num)) return fallback;
@@ -114,6 +126,12 @@ export function clampTargets(input: Partial<DailyTargets>): DailyTargets {
       TARGET_BOUNDS.potassium.min,
       TARGET_BOUNDS.potassium.max,
     ),
+    waterMl: clampField(
+      input.waterMl,
+      DEFAULT_TARGETS.waterMl,
+      TARGET_BOUNDS.waterMl.min,
+      TARGET_BOUNDS.waterMl.max,
+    ),
   };
 }
 
@@ -130,7 +148,13 @@ function parseJsonObject(raw: string | null): Record<string, unknown> | null {
 
 export async function loadSettings(adapter: StorageAdapter = getDefaultAdapter()): Promise<AppSettings> {
   const obj = parseJsonObject(await adapter.get(SETTINGS_KEY));
-  if (!obj) return { ...DEFAULT_SETTINGS, userProfile: { ...DEFAULT_SETTINGS.userProfile } };
+  if (!obj) {
+    return {
+      ...DEFAULT_SETTINGS,
+      userProfile: { ...DEFAULT_SETTINGS.userProfile },
+      waterReminders: { ...DEFAULT_SETTINGS.waterReminders },
+    };
+  }
   return {
     apiKey: typeof obj.apiKey === "string" ? obj.apiKey : "",
     model:
@@ -141,6 +165,9 @@ export async function loadSettings(adapter: StorageAdapter = getDefaultAdapter()
     tourCompleted: Boolean(obj.tourCompleted),
     soundEnabled: typeof obj.soundEnabled === "boolean" ? obj.soundEnabled : true,
     userProfile: clampUserProfile(obj.userProfile as Partial<UserProfile> | undefined),
+    waterReminders: clampWaterReminders(
+      obj.waterReminders as Partial<WaterReminderSettings> | undefined,
+    ),
   };
 }
 
@@ -155,6 +182,7 @@ export async function saveSettings(
     tourCompleted: Boolean(settings.tourCompleted),
     soundEnabled: settings.soundEnabled !== false,
     userProfile: clampUserProfile(settings.userProfile),
+    waterReminders: clampWaterReminders(settings.waterReminders),
   };
   await adapter.set(SETTINGS_KEY, JSON.stringify(normalized));
 }
@@ -263,6 +291,63 @@ export async function restoreMealLog(
   return next;
 }
 
+function isValidWaterEntry(entry: unknown): entry is WaterEntry {
+  if (!entry || typeof entry !== "object" || Array.isArray(entry)) return false;
+  const item = entry as Record<string, unknown>;
+  return (
+    typeof item.id === "string" &&
+    typeof item.loggedAt === "string" &&
+    !Number.isNaN(Date.parse(item.loggedAt)) &&
+    typeof item.amountMl === "number" &&
+    Number.isFinite(item.amountMl) &&
+    item.amountMl > 0 &&
+    item.amountMl <= 5000
+  );
+}
+
+export async function loadWaterEntries(
+  dateKey: string,
+  adapter: StorageAdapter = getDefaultAdapter(),
+): Promise<WaterEntry[]> {
+  const raw = await adapter.get(getWaterKey(dateKey));
+  if (!raw) return [];
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(isValidWaterEntry);
+  } catch {
+    return [];
+  }
+}
+
+export async function addWaterEntry(
+  dateKey: string,
+  amountMl: number,
+  adapter: StorageAdapter = getDefaultAdapter(),
+): Promise<WaterEntry[]> {
+  const safeAmount = Math.min(2000, Math.max(50, Math.round(Number.isFinite(amountMl) ? amountMl : 250)));
+  const current = await loadWaterEntries(dateKey, adapter);
+  const entry: WaterEntry = {
+    id: `water-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    amountMl: safeAmount,
+    loggedAt: new Date().toISOString(),
+  };
+  const next = [entry, ...current];
+  await adapter.set(getWaterKey(dateKey), JSON.stringify(next));
+  return next;
+}
+
+export async function undoLastWaterEntry(
+  dateKey: string,
+  adapter: StorageAdapter = getDefaultAdapter(),
+): Promise<{ removed: WaterEntry | null; entries: WaterEntry[] }> {
+  const current = await loadWaterEntries(dateKey, adapter);
+  if (current.length === 0) return { removed: null, entries: [] };
+  const [removed, ...entries] = current;
+  await adapter.set(getWaterKey(dateKey), JSON.stringify(entries));
+  return { removed, entries };
+}
+
 export async function loadRecentDays(
   days = 7,
   referenceDate: Date = new Date(),
@@ -280,7 +365,10 @@ export async function loadRecentDays(
     keys.map(async (dateKey) => {
       const [y, m, d] = dateKey.split("-").map(Number);
       const localDate = new Date(y, (m || 1) - 1, d || 1);
-      const meals = await loadLogs(dateKey, adapter);
+      const [meals, waterEntries] = await Promise.all([
+        loadLogs(dateKey, adapter),
+        loadWaterEntries(dateKey, adapter),
+      ]);
       return {
         dateKey,
         shortDay: shortFmt.format(localDate).slice(0, 3),
@@ -288,6 +376,7 @@ export async function loadRecentDays(
         fullDate: fullFmt.format(localDate),
         meals,
         totals: computeDailyTotals(meals),
+        waterMl: computeWaterTotal(waterEntries),
       };
     }),
   );

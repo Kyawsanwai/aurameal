@@ -27,6 +27,7 @@ const sampleDays: DayHistoryEntry[] = [
       },
     ],
     totals: { calories: 680, protein: 28, carbs: 80, fat: 26, fiber: 4, sodium: 2100, potassium: 450 },
+    waterMl: 1500,
   },
   {
     dateKey: "2026-12-27",
@@ -35,6 +36,7 @@ const sampleDays: DayHistoryEntry[] = [
     fullDate: "Sun, Dec 27",
     meals: [],
     totals: { calories: 0, protein: 0, carbs: 0, fat: 0, fiber: 0, sodium: 0, potassium: 0 },
+    waterMl: 0,
   },
   {
     dateKey: "2026-12-28",
@@ -57,6 +59,7 @@ const sampleDays: DayHistoryEntry[] = [
       },
     ],
     totals: { calories: 520, protein: 42, carbs: 18, fat: 28, fiber: 7, sodium: 420, potassium: 980 },
+    waterMl: 2000,
   },
 ];
 
@@ -87,6 +90,11 @@ describe("HistoryTab 7-day reviewer with animated LineChart", () => {
     // Switch metric to Na:K
     await user.click(screen.getByRole("radio", { name: /Na:K/i }));
     expect(screen.getByText(/Ideal < 0.6/i)).toBeInTheDocument();
+
+    // Switch metric to Water
+    await user.click(screen.getByRole("radio", { name: /Water/i }));
+    expect(screen.getByText(/Goal 2.5L/i)).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: /Water trend/i })).toBeInTheDocument();
 
     // Trigger Review Meals sheet
     await user.click(screen.getByRole("button", { name: /Review Meals/i }));

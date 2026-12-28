@@ -118,7 +118,7 @@ describe("gemini vision client", () => {
         activity: "moderate",
         goal: "debloat_cut",
       },
-      { calories: 2150, protein: 150, sodium: 1600, potassium: 4000 },
+      { calories: 2150, protein: 150, sodium: 1600, potassium: 4000, waterMl: 3100 },
     );
     expect(prompt).toContain("User body & daily plan:");
     expect(prompt).toContain("male, 26y, 175cm, 75kg, goal=debloat_cut");

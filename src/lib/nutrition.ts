@@ -8,9 +8,13 @@ import type {
   MacroTotals,
   UnitSystem,
   UserProfile,
+  WaterEntry,
+  WaterReminderInterval,
+  WaterReminderSettings,
 } from "../types/nutrition";
 import {
   DEFAULT_USER_PROFILE,
+  DEFAULT_WATER_REMINDERS,
   PROFILE_BOUNDS,
   TARGET_BOUNDS,
   ZERO_TOTALS,
@@ -295,6 +299,15 @@ export function calculateRecommendedTargets(profile: UserProfile): DietRecommend
     Math.max(TARGET_BOUNDS.potassium.min, Math.round(rawPotassium / 100) * 100),
   );
 
+  const baseMl = Math.round((p.weightKg * 35) / 100) * 100;
+  const activityBonus =
+    p.activity === "active" ? 600 : p.activity === "moderate" ? 300 : p.activity === "light" ? 150 : 0;
+  const debloatBonus = p.goal === "debloat_cut" ? 200 : 0;
+  const waterMl = Math.min(
+    5000,
+    Math.max(1500, Math.round((baseMl + activityBonus + debloatBonus) / 100) * 100),
+  );
+
   const goalLabel = GOAL_LABELS[p.goal];
   const rationale =
     deficitKcal > 0
@@ -306,8 +319,46 @@ export function calculateRecommendedTargets(profile: UserProfile): DietRecommend
     tdee,
     bmi,
     deficitKcal,
-    targets: { calories, protein, sodium, potassium },
+    targets: { calories, protein, sodium, potassium, waterMl },
     goalLabel,
     rationale,
+  };
+}
+
+export function computeWaterTotal(entries: WaterEntry[]): number {
+  return entries.reduce(
+    (sum, entry) =>
+      sum + (Number.isFinite(entry.amountMl) && entry.amountMl > 0 ? entry.amountMl : 0),
+    0,
+  );
+}
+
+const VALID_INTERVALS: readonly WaterReminderInterval[] = [1, 2, 3];
+
+export function clampWaterReminders(
+  input: Partial<WaterReminderSettings> | null | undefined,
+): WaterReminderSettings {
+  if (!input || typeof input !== "object") return { ...DEFAULT_WATER_REMINDERS };
+  const intervalHours = VALID_INTERVALS.includes(input.intervalHours as WaterReminderInterval)
+    ? (input.intervalHours as WaterReminderInterval)
+    : DEFAULT_WATER_REMINDERS.intervalHours;
+  const startRaw = Number(input.startHour);
+  const startHour = Number.isFinite(startRaw)
+    ? Math.min(22, Math.max(0, Math.round(startRaw)))
+    : DEFAULT_WATER_REMINDERS.startHour;
+  const endRaw = Number(input.endHour);
+  const endHour = Number.isFinite(endRaw)
+    ? Math.max(startHour + 1, Math.min(23, Math.round(endRaw)))
+    : Math.max(startHour + 1, DEFAULT_WATER_REMINDERS.endHour);
+
+  return {
+    enabled: Boolean(input.enabled),
+    intervalHours,
+    startHour,
+    endHour,
+    sodiumAlertEnabled:
+      typeof input.sodiumAlertEnabled === "boolean"
+        ? input.sodiumAlertEnabled
+        : DEFAULT_WATER_REMINDERS.sodiumAlertEnabled,
   };
 }

@@ -65,40 +65,40 @@ export function IngredientEditDialog({
             size="lg"
           />
 
-          <div className="grid grid-cols-3 gap-2 rounded-xl border border-white/10 bg-[#090A0F] p-3 text-center tabular-nums">
+          <div className="grid grid-cols-3 gap-2 rounded-2xl border border-[#2B2320]/8 bg-[#FAF4EE] p-3 text-center tabular-nums">
             <div>
-              <p className="text-[11px] text-[#8F96A8]">Calories</p>
-              <p className="text-sm font-semibold text-[#F4F5F7]">
+              <p className="text-[11px] text-[#7D716B]">Calories</p>
+              <p className="text-sm font-semibold text-[#2B2320]">
                 {formatWhole(preview.calories)}
               </p>
             </div>
             <div>
-              <p className="text-[11px] text-[#8F96A8]">Protein</p>
-              <p className="text-sm font-semibold text-[#38BDF8]">
+              <p className="text-[11px] text-[#7D716B]">Protein</p>
+              <p className="text-sm font-semibold text-[#8E6CE8]">
                 {formatGram(preview.protein)}g
               </p>
             </div>
             <div>
-              <p className="text-[11px] text-[#8F96A8]">Sodium</p>
-              <p className="text-sm font-semibold text-[#F59E0B]">
+              <p className="text-[11px] text-[#7D716B]">Sodium</p>
+              <p className="text-sm font-semibold text-[#D98824]">
                 {formatWhole(preview.sodium)}mg
               </p>
             </div>
             <div>
-              <p className="text-[11px] text-[#8F96A8]">Carbs</p>
-              <p className="text-sm font-semibold text-[#F4F5F7]">
+              <p className="text-[11px] text-[#7D716B]">Carbs</p>
+              <p className="text-sm font-semibold text-[#2B2320]">
                 {formatGram(preview.carbs)}g
               </p>
             </div>
             <div>
-              <p className="text-[11px] text-[#8F96A8]">Fat</p>
-              <p className="text-sm font-semibold text-[#F4F5F7]">
+              <p className="text-[11px] text-[#7D716B]">Fat</p>
+              <p className="text-sm font-semibold text-[#2B2320]">
                 {formatGram(preview.fat)}g
               </p>
             </div>
             <div>
-              <p className="text-[11px] text-[#8F96A8]">Potassium</p>
-              <p className="text-sm font-semibold text-[#34D399]">
+              <p className="text-[11px] text-[#7D716B]">Potassium</p>
+              <p className="text-sm font-semibold text-[#3CA36D]">
                 {formatWhole(preview.potassium)}mg
               </p>
             </div>

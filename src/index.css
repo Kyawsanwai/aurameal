@@ -1,23 +1,23 @@
 @import "tailwindcss";
 @import "./styles/beui-theme.css";
 
-:root,
-.dark {
-  color-scheme: dark;
+:root {
+  color-scheme: light;
 
-  /* Apple OLED Pure Black Palette */
-  --bg-canvas: #000000;
-  --bg-surface: #111113;
-  --bg-surface-elevated: #1c1c1e;
-  --border-subtle: rgba(255, 255, 255, 0.08);
-  --border-medium: rgba(255, 255, 255, 0.14);
-  --text-primary: #ffffff;
-  --text-muted: #8e8e93;
-  --accent-emerald: #30d158;
-  --accent-amber: #ff9f0a;
-  --accent-rose: #ff453a;
-  --accent-blue: #0a84ff;
-  --accent-cyan: #64d2ff;
+  /* Soft Pastel Morning Studio Palette */
+  --bg-canvas: #faf4ee;
+  --bg-surface: rgba(255, 255, 255, 0.88);
+  --bg-surface-elevated: #fffdfb;
+  --border-subtle: rgba(43, 35, 32, 0.08);
+  --border-medium: rgba(43, 35, 32, 0.14);
+  --text-primary: #2b2320;
+  --text-muted: #7d716b;
+  --accent-peach: #ee7a5a;
+  --accent-water: #3ba3e8;
+  --accent-matcha: #3ca36d;
+  --accent-lavender: #8e6ce8;
+  --accent-honey: #d98824;
+  --accent-rose: #dc545b;
 
   /* Apple & Emil custom easing curves */
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
@@ -30,48 +30,48 @@
   --sal: env(safe-area-inset-left, 0px);
   --sar: env(safe-area-inset-right, 0px);
 
-  /* Harmonize beUI / shadcn semantic tokens */
-  --background: #000000;
-  --foreground: #ffffff;
-  --card: #111113;
-  --card-foreground: #ffffff;
-  --popover: #1c1c1e;
-  --popover-foreground: #ffffff;
-  --primary: #ffffff;
-  --primary-foreground: #000000;
-  --secondary: #1c1c1e;
-  --secondary-foreground: #ffffff;
-  --muted: #1c1c1e;
-  --muted-foreground: #8e8e93;
-  --border: rgba(255, 255, 255, 0.08);
-  --border-strong: rgba(255, 255, 255, 0.16);
-  --accent: #0a84ff;
-  --accent-fg: #ffffff;
-  --accent-foreground: #ffffff;
-  --success: #30d158;
-  --warning: #ff9f0a;
-  --danger: #ff453a;
-  --destructive: #ff453a;
-  --input: rgba(255, 255, 255, 0.11);
-  --ring: rgba(10, 132, 255, 0.65);
-  --glass-bg: rgba(28, 28, 30, 0.72);
-  --glass-border: rgba(255, 255, 255, 0.13);
-  --glass-strong-bg: rgba(28, 28, 30, 0.88);
-  --glass-thin-bg: rgba(17, 17, 19, 0.68);
+  /* Harmonize beUI / shadcn semantic tokens (Light Pastel) */
+  --background: #faf4ee;
+  --foreground: #2b2320;
+  --card: #ffffff;
+  --card-foreground: #2b2320;
+  --popover: #fffdfb;
+  --popover-foreground: #2b2320;
+  --primary: #2b2320;
+  --primary-foreground: #fffdfb;
+  --secondary: #f2eae4;
+  --secondary-foreground: #2b2320;
+  --muted: #f3ece6;
+  --muted-foreground: #7d716b;
+  --border: rgba(43, 35, 32, 0.08);
+  --border-strong: rgba(43, 35, 32, 0.16);
+  --accent: #ee7a5a;
+  --accent-fg: #fffdfb;
+  --accent-foreground: #2b2320;
+  --success: #3ca36d;
+  --warning: #d98824;
+  --danger: #dc545b;
+  --destructive: #dc545b;
+  --input: rgba(43, 35, 32, 0.1);
+  --ring: rgba(238, 122, 90, 0.55);
+  --glass-bg: rgba(255, 252, 248, 0.82);
+  --glass-border: rgba(43, 35, 32, 0.09);
+  --glass-strong-bg: rgba(255, 253, 251, 0.92);
+  --glass-thin-bg: rgba(255, 252, 248, 0.72);
 
-  /* Harmonize affectUI custom properties (Mineral Studio OLED) */
+  /* Harmonize affectUI custom properties (Soft Pastel Light) */
   --aui-font: -apple-system, BlinkMacSystemFont, "Inter", ui-sans-serif, system-ui, sans-serif;
-  --aui-ink: #ffffff;
-  --aui-muted: #8e8e93;
-  --aui-placeholder: #636366;
-  --aui-subtle: #111113;
-  --aui-surface: #18181b;
-  --aui-border: rgba(255, 255, 255, 0.09);
-  --aui-border-strong: rgba(255, 255, 255, 0.18);
-  --aui-danger: #ff6961;
-  --aui-red: #ff453a;
-  --aui-blue: #34d399;
-  --aui-focus: rgba(52, 211, 153, 0.65);
+  --aui-ink: #2b2320;
+  --aui-muted: #7d716b;
+  --aui-placeholder: #a89c95;
+  --aui-subtle: #f2eae4;
+  --aui-surface: #ffffff;
+  --aui-border: rgba(43, 35, 32, 0.1);
+  --aui-border-strong: rgba(43, 35, 32, 0.2);
+  --aui-danger: #dc545b;
+  --aui-red: #dc545b;
+  --aui-blue: #ee7a5a;
+  --aui-focus: rgba(238, 122, 90, 0.55);
   --aui-ease: cubic-bezier(0.23, 1, 0.32, 1);
   --aui-radius: 14px;
   --aui-radius-lg: 20px;
@@ -87,8 +87,12 @@ body,
   padding: 0;
   overflow: hidden;
   overscroll-behavior: none;
-  background-color: #000000;
-  color: #ffffff;
+  background:
+    radial-gradient(circle at 14% 10%, #fce8df 0%, transparent 46%),
+    radial-gradient(circle at 88% 16%, #e3f3fc 0%, transparent 44%),
+    radial-gradient(circle at 50% 94%, #eaf7ec 0%, transparent 48%),
+    #faf4ee;
+  color: #2b2320;
   font-family: -apple-system, BlinkMacSystemFont, "Inter", ui-sans-serif, system-ui, sans-serif;
   -webkit-tap-highlight-color: transparent;
   -webkit-font-smoothing: antialiased;
@@ -99,19 +103,21 @@ body,
 }
 
 .ios-glass {
-  background: rgba(28, 28, 30, 0.74);
-  backdrop-filter: blur(24px) saturate(180%);
-  -webkit-backdrop-filter: blur(24px) saturate(180%);
-  border: 1px solid rgba(255, 255, 255, 0.13);
+  background: rgba(255, 252, 248, 0.82);
+  backdrop-filter: blur(22px) saturate(180%);
+  -webkit-backdrop-filter: blur(22px) saturate(180%);
+  border: 1px solid rgba(43, 35, 32, 0.09);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.08),
-    0 20px 50px rgba(0, 0, 0, 0.55);
+    inset 0 1px 0 rgba(255, 255, 255, 0.92),
+    0 12px 32px -10px rgba(72, 54, 42, 0.14);
 }
 
 .ios-card {
-  background: #111113;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  background: rgba(255, 255, 255, 0.88);
+  border: 1px solid rgba(43, 35, 32, 0.07);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    0 10px 28px -12px rgba(72, 54, 42, 0.12);
 }
 
 .ios-press {
@@ -131,7 +137,7 @@ body,
 
 @media (prefers-reduced-transparency: reduce) {
   .ios-glass {
-    background: #1c1c1e;
+    background: #fffdfb;
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
   }
@@ -142,9 +148,9 @@ body,
   -webkit-appearance: none;
   appearance: none;
   width: 100%;
-  height: 5px;
+  height: 6px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.14);
+  background: rgba(43, 35, 32, 0.12);
   outline: none;
 }
 
@@ -154,9 +160,9 @@ body,
   width: 24px;
   height: 24px;
   border-radius: 999px;
-  background: #ffffff;
-  border: 2px solid #34d399;
-  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.5), 0 0 0 4px rgba(52, 211, 153, 0.18);
+  background: #fffdfb;
+  border: 2.5px solid #ee7a5a;
+  box-shadow: 0 3px 10px rgba(43, 35, 32, 0.18), 0 0 0 4px rgba(238, 122, 90, 0.18);
   cursor: pointer;
 }
 
@@ -164,13 +170,13 @@ body,
   width: 24px;
   height: 24px;
   border-radius: 999px;
-  background: #ffffff;
-  border: 2px solid #34d399;
-  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.5), 0 0 0 4px rgba(52, 211, 153, 0.18);
+  background: #fffdfb;
+  border: 2.5px solid #ee7a5a;
+  box-shadow: 0 3px 10px rgba(43, 35, 32, 0.18), 0 0 0 4px rgba(238, 122, 90, 0.18);
   cursor: pointer;
 }
 
-/* Compact 4-option segmented controls (e.g. Activity level on 360px phones) */
+/* Compact 4-option segmented controls (Activity level, History metrics on 360px phones) */
 .seg-compact.ui-seg[data-size="sm"] {
   --ui-seg-px: 6px;
   --ui-seg-fs: 11.5px;
@@ -179,15 +185,10 @@ body,
 /* Mobile bottom-sheet look for affectUI Dialog */
 @media (max-width: 640px) {
   dialog.ui-dlg {
-    --ui-dlg-tray: #111113;
-    --ui-dlg-surface: #18181b;
-    --ui-dlg-line: rgba(255, 255, 255, 0.1);
-    color: #ffffff !important;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .orb-fallback-pulse {
-    animation: none !important;
+    --ui-dlg-scrim: rgba(43, 35, 32, 0.34);
+    --ui-dlg-tray: #f5eee8;
+    --ui-dlg-surface: #fffdfb;
+    --ui-dlg-line: rgba(43, 35, 32, 0.09);
+    color: #2b2320 !important;
   }
 }

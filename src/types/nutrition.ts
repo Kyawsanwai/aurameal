@@ -76,7 +76,32 @@ export interface DailyTargets {
   protein: number;
   sodium: number;
   potassium: number;
+  waterMl: number;
 }
+
+export interface WaterEntry {
+  id: string;
+  amountMl: number;
+  loggedAt: string;
+}
+
+export type WaterReminderInterval = 1 | 2 | 3;
+
+export interface WaterReminderSettings {
+  enabled: boolean;
+  intervalHours: WaterReminderInterval;
+  startHour: number;
+  endHour: number;
+  sodiumAlertEnabled: boolean;
+}
+
+export const DEFAULT_WATER_REMINDERS: WaterReminderSettings = {
+  enabled: false,
+  intervalHours: 2,
+  startHour: 9,
+  endHour: 21,
+  sodiumAlertEnabled: true,
+};
 
 export type BiologicalSex = "male" | "female";
 export type UnitSystem = "metric" | "imperial";
@@ -116,6 +141,7 @@ export interface AppSettings {
   tourCompleted: boolean;
   soundEnabled: boolean;
   userProfile: UserProfile;
+  waterReminders: WaterReminderSettings;
 }
 
 export const DEFAULT_TARGETS: DailyTargets = {
@@ -123,6 +149,7 @@ export const DEFAULT_TARGETS: DailyTargets = {
   protein: 110,
   sodium: 1800,
   potassium: 3500,
+  waterMl: 2500,
 };
 
 export const TARGET_BOUNDS: Record<keyof DailyTargets, { min: number; max: number }> = {
@@ -130,6 +157,7 @@ export const TARGET_BOUNDS: Record<keyof DailyTargets, { min: number; max: numbe
   protein: { min: 20, max: 400 },
   sodium: { min: 500, max: 6000 },
   potassium: { min: 500, max: 10000 },
+  waterMl: { min: 1000, max: 6000 },
 };
 
 export const DEFAULT_MODEL = "gemini-3-flash-preview";
@@ -142,6 +170,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   tourCompleted: false,
   soundEnabled: true,
   userProfile: { ...DEFAULT_USER_PROFILE },
+  waterReminders: { ...DEFAULT_WATER_REMINDERS },
 };
 
 export const ZERO_TOTALS: MacroTotals = {

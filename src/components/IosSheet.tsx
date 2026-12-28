@@ -113,7 +113,7 @@ export function IosSheet({
             exit={{ opacity: 0 }}
             transition={{ duration: reduce ? 0.14 : 0.22 }}
             onClick={() => onOpenChange(false)}
-            className="absolute inset-0 bg-black/62 backdrop-blur-[3px]"
+            className="absolute inset-0 bg-[#2B2320]/30 backdrop-blur-[3px]"
           />
 
           <motion.div
@@ -126,7 +126,7 @@ export function IosSheet({
                 : { type: "spring", duration: 0.38, bounce: 0.08 }
             }
             style={reduce ? undefined : { y }}
-            className="relative z-10 w-full max-w-md overflow-hidden rounded-t-[30px] border-t border-white/15 bg-[#1C1C1E]/95 shadow-[0_-16px_60px_rgba(0,0,0,0.75)] backdrop-blur-2xl"
+            className="relative z-10 w-full max-w-md overflow-hidden rounded-t-[30px] border-t border-[#2B2320]/8 bg-[#FFFDFB]/96 shadow-[0_-16px_50px_rgba(72,54,42,0.18)] backdrop-blur-2xl"
           >
             <div
               onPointerDown={handlePointerDown}
@@ -137,15 +137,15 @@ export function IosSheet({
             >
               <div
                 aria-hidden="true"
-                className="mx-auto mb-3 h-1 w-9 rounded-full bg-white/25"
+                className="mx-auto mb-3 h-1 w-9 rounded-full bg-[#2B2320]/18"
               />
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
-                  <h2 className="truncate text-[17px] font-semibold tracking-[-0.02em] text-white">
+                  <h2 className="truncate text-[17px] font-semibold tracking-[-0.02em] text-[#2B2320]">
                     {title}
                   </h2>
                   {subtitle && (
-                    <p className="mt-0.5 truncate text-xs text-[#8E8E93]">{subtitle}</p>
+                    <p className="mt-0.5 truncate text-xs text-[#7D716B]">{subtitle}</p>
                   )}
                 </div>
                 <div className="flex shrink-0 items-center gap-2">
@@ -154,7 +154,7 @@ export function IosSheet({
                     type="button"
                     aria-label={`Close ${title}`}
                     onClick={() => onOpenChange(false)}
-                    className="ios-press flex h-8 w-8 items-center justify-center rounded-full bg-white/10 text-[#E5E5EA]"
+                    className="ios-press flex h-8 w-8 items-center justify-center rounded-full bg-[#2B2320]/6 text-[#2B2320]"
                   >
                     <X className="h-4 w-4" />
                   </button>

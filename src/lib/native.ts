@@ -33,8 +33,8 @@ export async function hapticImpactLight(): Promise<void> {
 export async function configureStatusBar(): Promise<void> {
   if (!Capacitor.isNativePlatform()) return;
   try {
-    await StatusBar.setStyle({ style: Style.Dark });
-    await StatusBar.setBackgroundColor({ color: "#000000" });
+    await StatusBar.setStyle({ style: Style.Light });
+    await StatusBar.setBackgroundColor({ color: "#FAF4EE" });
   } catch {
     // Ignore status bar styling errors on unsupported platforms.
   }

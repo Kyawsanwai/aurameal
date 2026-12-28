@@ -19,7 +19,7 @@ import {
 import type { DayHistoryEntry } from "@/lib/storage";
 import type { DailyTargets } from "@/types/nutrition";
 
-type HistoryMetric = "calories" | "sodium" | "nak";
+type HistoryMetric = "calories" | "sodium" | "nak" | "water";
 
 export interface HistoryTabProps {
   days: DayHistoryEntry[];
@@ -27,6 +27,11 @@ export interface HistoryTabProps {
   selectedDateKey: string;
   onSelectDate: (dateKey: string) => void;
   onOpenDayMeals: (dateKey: string) => void;
+}
+
+function formatWaterShort(ml: number): string {
+  if (ml >= 1000) return `${(ml / 1000).toFixed(1)}L`;
+  return `${Math.round(ml)}ml`;
 }
 
 export function HistoryTab({
@@ -68,7 +73,7 @@ export function HistoryTab({
       return {
         label: "Sodium trend",
         subtitle: `Cap ${targets.sodium.toLocaleString("en-US")} mg`,
-        series: [{ id: "metric", name: "Sodium", color: "#FF9F0A", values }],
+        series: [{ id: "metric", name: "Sodium", color: "#D98824", values }],
         domain: hasData ? undefined : [0, targets.sodium],
         formatValue: (v) => `${Math.round(v)} mg`,
         formatTick: (v) => (v >= 1000 ? `${(v / 1000).toFixed(1)}k` : `${Math.round(v)}`),
@@ -84,10 +89,22 @@ export function HistoryTab({
       return {
         label: "Na:K ratio trend",
         subtitle: "Ideal < 0.6",
-        series: [{ id: "metric", name: "Na:K", color: "#64D2FF", values }],
+        series: [{ id: "metric", name: "Na:K", color: "#3CA36D", values }],
         domain: hasData ? undefined : [0, 1],
         formatValue: (v) => v.toFixed(2),
         formatTick: (v) => v.toFixed(1),
+      };
+    }
+    if (metric === "water") {
+      const values = days.map((d) => d.waterMl);
+      const hasData = values.some((v) => v > 0);
+      return {
+        label: "Water trend",
+        subtitle: `Goal ${(targets.waterMl / 1000).toFixed(1)}L`,
+        series: [{ id: "metric", name: "Water", color: "#3BA3E8", values }],
+        domain: hasData ? undefined : [0, targets.waterMl],
+        formatValue: (v) => `${Math.round(v)} ml`,
+        formatTick: (v) => (v >= 1000 ? `${(v / 1000).toFixed(1)}L` : `${Math.round(v)}`),
       };
     }
     const values = days.map((d) => d.totals.calories);
@@ -95,44 +112,46 @@ export function HistoryTab({
     return {
       label: "Calories trend",
       subtitle: `Goal ${targets.calories.toLocaleString("en-US")} kcal`,
-      series: [{ id: "metric", name: "Calories", color: "#34D399", values }],
+      series: [{ id: "metric", name: "Calories", color: "#EE7A5A", values }],
       domain: hasData ? undefined : [0, targets.calories],
       formatValue: (v) => `${Math.round(v)} kcal`,
       formatTick: (v) => (v >= 1000 ? `${(v / 1000).toFixed(1)}k` : `${Math.round(v)}`),
     };
-  }, [days, metric, targets.calories, targets.sodium]);
+  }, [days, metric, targets.calories, targets.sodium, targets.waterMl]);
 
   const activeNaK = activeDay
     ? computeNaKRatio(activeDay.totals.sodium, activeDay.totals.potassium)
     : { ratio: null, tone: "neutral" as const, label: "—" };
 
   return (
-    <div className="mx-auto flex h-full min-h-0 w-full max-w-md flex-1 flex-col justify-between gap-3 overflow-hidden px-4 pb-2 pt-1">
+    <div className="mx-auto flex h-full min-h-0 w-full max-w-md flex-1 flex-col justify-between gap-2.5 overflow-hidden px-4 pb-2 pt-1">
       {/* Header */}
       <div className="flex shrink-0 items-center justify-between gap-2">
         <div>
-          <h1 className="text-[26px] font-semibold leading-tight tracking-[-0.03em] text-white">
+          <h1 className="text-[26px] font-semibold leading-tight tracking-[-0.03em] text-[#2B2320]">
             History
           </h1>
-          <p className="text-xs text-[#8E8E93]">Last 7 Days</p>
+          <p className="text-xs font-medium text-[#7D716B]">Last 7 Days</p>
         </div>
 
-        <span className="ios-glass rounded-full px-3 py-1.5 text-xs font-medium text-white tabular-nums">
+        <span className="ios-glass rounded-full px-3 py-1.5 text-xs font-semibold text-[#2B2320] tabular-nums">
           Avg {avgKcal.toLocaleString("en-US")} kcal · {loggedDays.length}/{days.length}d
         </span>
       </div>
 
-      {/* Metric Switcher */}
+      {/* 4-Metric Switcher */}
       <div className="shrink-0">
         <SegmentedControl<HistoryMetric>
           aria-label="History chart metric"
           fullWidth
           size="sm"
+          className="seg-compact"
           value={metric}
           options={[
             { value: "calories", label: "Calories" },
             { value: "sodium", label: "Sodium" },
             { value: "nak", label: "Na:K" },
+            { value: "water", label: "Water" },
           ]}
           onChange={(next) => {
             feedbackSelect();
@@ -144,10 +163,10 @@ export function HistoryTab({
       {/* Animated Area Chart Card */}
       <div className="ios-card flex min-h-0 flex-1 flex-col justify-between rounded-[24px] p-4">
         <div className="mb-1 flex items-center justify-between">
-          <span className="text-xs font-semibold tracking-[-0.01em] text-white">
+          <span className="text-xs font-semibold tracking-[-0.01em] text-[#2B2320]">
             {chartConfig.label}
           </span>
-          <span className="text-[11px] font-medium text-[#8E8E93] tabular-nums">
+          <span className="text-[11px] font-medium text-[#7D716B] tabular-nums">
             {chartConfig.subtitle}
           </span>
         </div>
@@ -177,12 +196,14 @@ export function HistoryTab({
           const sodiumStatus = getSodiumStatus(day.totals.sodium, targets.sodium);
           const dotColor =
             day.meals.length === 0
-              ? "bg-white/20"
+              ? selected
+                ? "bg-[#FFFDFB]/35"
+                : "bg-[#2B2320]/16"
               : sodiumStatus === "exceeded"
-                ? "bg-[#FF453A]"
+                ? "bg-[#DC545B]"
                 : sodiumStatus === "warning"
-                  ? "bg-[#FF9F0A]"
-                  : "bg-[#30D158]";
+                  ? "bg-[#D98824]"
+                  : "bg-[#3CA36D]";
 
           return (
             <button
@@ -194,7 +215,7 @@ export function HistoryTab({
                 onSelectDate(day.dateKey);
               }}
               className={`ios-press relative flex flex-col items-center rounded-2xl py-2 text-center ${
-                selected ? "text-black" : "text-[#8E8E93]"
+                selected ? "text-[#FFFDFB]" : "text-[#7D716B]"
               }`}
             >
               {selected && (
@@ -205,7 +226,7 @@ export function HistoryTab({
                       ? { duration: 0 }
                       : { type: "spring", duration: 0.36, bounce: 0.14 }
                   }
-                  className="absolute inset-0 rounded-2xl bg-white"
+                  className="absolute inset-0 rounded-2xl bg-[#2B2320]"
                 />
               )}
               <span className="relative z-10 text-[10px] font-medium">
@@ -214,11 +235,7 @@ export function HistoryTab({
               <span className="relative z-10 mt-0.5 text-[13px] font-semibold tabular-nums">
                 {day.dayNum}
               </span>
-              <span
-                className={`relative z-10 mt-1 h-1.5 w-1.5 rounded-full ${
-                  selected && day.meals.length === 0 ? "bg-black/25" : dotColor
-                }`}
-              />
+              <span className={`relative z-10 mt-1 h-1.5 w-1.5 rounded-full ${dotColor}`} />
             </button>
           );
         })}
@@ -226,11 +243,11 @@ export function HistoryTab({
 
       {/* Selected Day Reviewer Card */}
       {activeDay && (
-        <div className="ios-card shrink-0 space-y-3 rounded-[22px] p-3.5">
+        <div className="ios-card shrink-0 space-y-2.5 rounded-[22px] p-3.5">
           <div className="flex items-center justify-between gap-2">
             <div>
-              <p className="text-[14px] font-semibold text-white">{activeDay.fullDate}</p>
-              <p className="text-[11px] text-[#8E8E93] tabular-nums">
+              <p className="text-[14px] font-semibold text-[#2B2320]">{activeDay.fullDate}</p>
+              <p className="text-[11px] text-[#7D716B] tabular-nums">
                 {activeDay.meals.length} meal{activeDay.meals.length === 1 ? "" : "s"} logged
               </p>
             </div>
@@ -251,7 +268,7 @@ export function HistoryTab({
             </Badge>
           </div>
 
-          <div className="relative min-h-[56px] overflow-hidden">
+          <div className="relative min-h-[54px] overflow-hidden">
             <AnimatePresence mode="wait" initial={false}>
               <motion.div
                 key={activeDay.dateKey}
@@ -267,28 +284,28 @@ export function HistoryTab({
                 transition={{ duration: reduce ? 0.08 : 0.16, ease: [0.23, 1, 0.32, 1] }}
                 className="grid grid-cols-4 gap-2 text-center tabular-nums"
               >
-                <div className="rounded-xl bg-white/[0.04] py-2">
-                  <p className="text-[10px] text-[#8E8E93]">Kcal</p>
-                  <p className="text-xs font-semibold text-white">
+                <div className="rounded-xl bg-[#FFEAE2]/65 py-2">
+                  <p className="text-[10px] text-[#7D716B]">Kcal</p>
+                  <p className="text-xs font-semibold text-[#C85636]">
                     {formatWhole(activeDay.totals.calories)}
                   </p>
                 </div>
-                <div className="rounded-xl bg-white/[0.04] py-2">
-                  <p className="text-[10px] text-[#8E8E93]">Protein</p>
-                  <p className="text-xs font-semibold text-[#34D399]">
+                <div className="rounded-xl bg-[#EFE9FF]/75 py-2">
+                  <p className="text-[10px] text-[#7D716B]">Protein</p>
+                  <p className="text-xs font-semibold text-[#6E49D1]">
                     {formatGram(activeDay.totals.protein)}g
                   </p>
                 </div>
-                <div className="rounded-xl bg-white/[0.04] py-2">
-                  <p className="text-[10px] text-[#8E8E93]">Sodium</p>
-                  <p className="text-xs font-semibold text-[#FF9F0A]">
+                <div className="rounded-xl bg-[#FFF2DC]/80 py-2">
+                  <p className="text-[10px] text-[#7D716B]">Sodium</p>
+                  <p className="text-xs font-semibold text-[#B26A10]">
                     {formatWhole(activeDay.totals.sodium)}
                   </p>
                 </div>
-                <div className="rounded-xl bg-white/[0.04] py-2">
-                  <p className="text-[10px] text-[#8E8E93]">Potass.</p>
-                  <p className="text-xs font-semibold text-[#30D158]">
-                    {formatWhole(activeDay.totals.potassium)}
+                <div className="rounded-xl bg-[#E2F4FF]/80 py-2">
+                  <p className="text-[10px] text-[#7D716B]">Water</p>
+                  <p className="text-xs font-semibold text-[#1D6FA8]">
+                    {formatWaterShort(activeDay.waterMl)}
                   </p>
                 </div>
               </motion.div>
@@ -301,10 +318,10 @@ export function HistoryTab({
               feedbackTap();
               onOpenDayMeals(activeDay.dateKey);
             }}
-            className="ios-press flex h-10 w-full items-center justify-center gap-1 rounded-full bg-white/10 text-xs font-semibold text-white"
+            className="ios-press flex h-10 w-full items-center justify-center gap-1 rounded-full bg-[#F2EAE4] text-xs font-semibold text-[#2B2320]"
           >
             Review Meals ({activeDay.meals.length})
-            <ChevronRight className="h-3.5 w-3.5 text-[#8E8E93]" />
+            <ChevronRight className="h-3.5 w-3.5 text-[#7D716B]" />
           </button>
         </div>
       )}

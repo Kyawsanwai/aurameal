@@ -1,6 +1,7 @@
 import {
   AlertCircle,
   Check,
+  Droplets,
   Settings,
   Trash2,
   Undo2,
@@ -24,10 +25,10 @@ import { GuidedTour } from "@/components/GuidedTour";
 import { HistoryTab } from "@/components/HistoryTab";
 import { IosSheet } from "@/components/IosSheet";
 import { OnboardingFlow, type OnboardingStep } from "@/components/OnboardingFlow";
-import { OrbActiveContext } from "@/components/OrbHero";
 import { ScanTab, type ScanSheetType, type ScanStage } from "@/components/ScanTab";
 import { SettingsDialog } from "@/components/SettingsDialog";
 import { TodayTab } from "@/components/TodayTab";
+import { WaterSheet } from "@/components/WaterSheet";
 import {
   feedbackSuccess,
   feedbackTap,
@@ -40,9 +41,11 @@ import {
   registerAppResumeHandler,
   registerBackButtonHandler,
 } from "@/lib/native";
+import { sendInstantAlert, syncWaterReminders } from "@/lib/notifications";
 import {
   computeDailyTotals,
   computeMealTotals,
+  computeWaterTotal,
   formatGram,
   formatWhole,
   getSodiumStatus,
@@ -50,15 +53,18 @@ import {
 } from "@/lib/nutrition";
 import {
   addMealLog,
+  addWaterEntry,
   deleteMealLog,
   getLocalDateKey,
   loadLogs,
   loadRecentDays,
   loadSettings,
   loadTargets,
+  loadWaterEntries,
   restoreMealLog,
   saveSettings,
   saveTargets,
+  undoLastWaterEntry,
   type DayHistoryEntry,
 } from "@/lib/storage";
 import {
@@ -70,6 +76,8 @@ import {
   type IngredientItem,
   type LoggedMeal,
   type MealAnalysis,
+  type WaterEntry,
+  type WaterReminderSettings,
 } from "@/types/nutrition";
 
 type ActiveTab = DockTab;
@@ -80,6 +88,9 @@ const TAB_ORDER: Record<ActiveTab, number> = {
   history: 2,
 };
 
+const WATER_RING_RADIUS = 17;
+const WATER_RING_CIRC = 2 * Math.PI * WATER_RING_RADIUS;
+
 export default function App() {
   const reduce = useReducedMotion() ?? false;
   const [hydrated, setHydrated] = useState(false);
@@ -87,6 +98,7 @@ export default function App() {
   const [targets, setTargets] = useState<DailyTargets>(DEFAULT_TARGETS);
   const [dateKey, setDateKey] = useState(() => getLocalDateKey());
   const [meals, setMeals] = useState<LoggedMeal[]>([]);
+  const [waterEntries, setWaterEntries] = useState<WaterEntry[]>([]);
   const [historyDays, setHistoryDays] = useState<DayHistoryEntry[]>([]);
   const [selectedHistoryDate, setSelectedHistoryDate] = useState(() => getLocalDateKey());
 
@@ -111,6 +123,8 @@ export default function App() {
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const [scanSheet, setScanSheet] = useState<ScanSheetType>(null);
   const [mealsSheetDateKey, setMealsSheetDateKey] = useState<string | null>(null);
+  const [waterSheetOpen, setWaterSheetOpen] = useState(false);
+  const [alertStatusNote, setAlertStatusNote] = useState<string | null>(null);
 
   // Scan state
   const [stage, setStage] = useState<ScanStage>("ready");
@@ -128,7 +142,7 @@ export default function App() {
   const [showThinkingOrb, setShowThinkingOrb] = useState(false);
   const [showBorderBeam, setShowBorderBeam] = useState(false);
   const [islandBanner, setIslandBanner] = useState<{
-    view: "logged" | "error";
+    view: "logged" | "error" | "water";
     text: string;
   } | null>(null);
 
@@ -150,7 +164,7 @@ export default function App() {
   const islandBannerTimer = useRef<number | null>(null);
 
   const showOnboarding = !settings.onboardingCompleted || replayingOnboarding;
-  const anySheetOpen = scanSheet !== null || mealsSheetDateKey !== null;
+  const anySheetOpen = scanSheet !== null || mealsSheetDateKey !== null || waterSheetOpen;
 
   const refreshHistory = useCallback(async () => {
     const recent = await loadRecentDays(7);
@@ -167,16 +181,19 @@ export default function App() {
     void configureStatusBar();
     let mounted = true;
     void (async () => {
-      const [loadedSettings, loadedTargets, loadedLogs, loadedHistory] = await Promise.all([
-        loadSettings(),
-        loadTargets(),
-        loadLogs(dateKey),
-        loadRecentDays(7),
-      ]);
+      const [loadedSettings, loadedTargets, loadedLogs, loadedWater, loadedHistory] =
+        await Promise.all([
+          loadSettings(),
+          loadTargets(),
+          loadLogs(dateKey),
+          loadWaterEntries(dateKey),
+          loadRecentDays(7),
+        ]);
       if (!mounted) return;
       setSettings(loadedSettings);
       setTargets(loadedTargets);
       setMeals(loadedLogs);
+      setWaterEntries(loadedWater);
       setHistoryDays(loadedHistory);
       if (loadedSettings.onboardingCompleted && !loadedSettings.tourCompleted) {
         setTourOpen(true);
@@ -188,7 +205,7 @@ export default function App() {
     };
   }, [dateKey]);
 
-  // Refresh dateKey & reload logs when app resumes past local midnight
+  // Refresh dateKey & reload logs/water when app resumes past local midnight
   useEffect(() => {
     let cleanup: (() => void) | null = null;
     void registerAppResumeHandler(() => {
@@ -197,12 +214,15 @@ export default function App() {
         dateKeyRef.current = nextKey;
         setDateKey(nextKey);
         setSelectedHistoryDate(nextKey);
-        void Promise.all([loadLogs(nextKey), loadRecentDays(7)]).then(
-          ([loadedMeals, loadedHistory]) => {
-            setMeals(loadedMeals);
-            setHistoryDays(loadedHistory);
-          },
-        );
+        void Promise.all([
+          loadLogs(nextKey),
+          loadWaterEntries(nextKey),
+          loadRecentDays(7),
+        ]).then(([loadedMeals, loadedWater, loadedHistory]) => {
+          setMeals(loadedMeals);
+          setWaterEntries(loadedWater);
+          setHistoryDays(loadedHistory);
+        });
       }
     }).then((fn) => {
       cleanup = fn;
@@ -237,7 +257,7 @@ export default function App() {
     };
   }, [stage]);
 
-  const flashIsland = useCallback((view: "logged" | "error", text: string) => {
+  const flashIsland = useCallback((view: "logged" | "error" | "water", text: string) => {
     if (islandBannerTimer.current) window.clearTimeout(islandBannerTimer.current);
     setIslandBanner({ view, text });
     islandBannerTimer.current = window.setTimeout(() => {
@@ -245,15 +265,94 @@ export default function App() {
     }, 3200);
   }, []);
 
-  const handleSaveSettings = useCallback((next: AppSettings) => {
-    setSettings(next);
-    void saveSettings(next);
-  }, []);
+  const handleSaveSettings = useCallback(
+    (next: AppSettings) => {
+      setSettings(next);
+      void saveSettings(next);
+      void syncWaterReminders(next.waterReminders, targets.waterMl);
+    },
+    [targets.waterMl],
+  );
 
   const handleSaveTargets = useCallback((next: DailyTargets) => {
     setTargets(next);
     void saveTargets(next);
   }, []);
+
+  const handleAddWater = useCallback(
+    async (amountMl: number) => {
+      const activeKey = dateKeyRef.current;
+      const prevTotal = computeWaterTotal(waterEntries);
+      const nextEntries = await addWaterEntry(activeKey, amountMl);
+      setWaterEntries(nextEntries);
+      void refreshHistory();
+      const nextTotal = computeWaterTotal(nextEntries);
+      if (prevTotal < targets.waterMl && nextTotal >= targets.waterMl) {
+        feedbackSuccess();
+        flashIsland("water", `Hydration goal reached · ${nextTotal} ml`);
+      } else {
+        feedbackTap();
+        flashIsland(
+          "water",
+          `+${amountMl} ml · ${nextTotal.toLocaleString("en-US")} / ${targets.waterMl.toLocaleString("en-US")} ml`,
+        );
+      }
+    },
+    [flashIsland, refreshHistory, targets.waterMl, waterEntries],
+  );
+
+  const handleUndoWater = useCallback(async () => {
+    const activeKey = dateKeyRef.current;
+    const { removed, entries } = await undoLastWaterEntry(activeKey);
+    setWaterEntries(entries);
+    void refreshHistory();
+    if (removed) {
+      flashIsland("water", `Undid +${removed.amountMl} ml`);
+    }
+  }, [flashIsland, refreshHistory]);
+
+  const handleUpdateWaterReminders = useCallback(
+    async (nextReminders: WaterReminderSettings) => {
+      const updatedSettings: AppSettings = { ...settings, waterReminders: nextReminders };
+      setSettings(updatedSettings);
+      await saveSettings(updatedSettings);
+      const result = await syncWaterReminders(nextReminders, targets.waterMl);
+      if (result.status === "scheduled") {
+        const msg = `${result.count} daily water alerts scheduled`;
+        setAlertStatusNote(msg);
+        flashIsland("water", msg);
+      } else if (result.status === "denied") {
+        const msg = "Enable notifications in Android settings";
+        setAlertStatusNote(msg);
+        flashIsland("error", msg);
+      } else if (result.status === "web_fallback") {
+        const msg = `Alerts saved (${result.count}/day on Android APK)`;
+        setAlertStatusNote(msg);
+        flashIsland("water", "Reminders saved for Android");
+      } else {
+        setAlertStatusNote("Reminders turned off");
+        flashIsland("water", "Water alerts off");
+      }
+    },
+    [flashIsland, settings, targets.waterMl],
+  );
+
+  const handleSendTestAlert = useCallback(async () => {
+    const outcome = await sendInstantAlert(
+      "Hydration Check",
+      "Time for 250 ml of water to keep bloat low.",
+    );
+    if (outcome === "sent_native") {
+      setAlertStatusNote("Test notification sent to Android tray");
+      flashIsland("water", "Test alert sent");
+    } else if (outcome === "sent_web") {
+      setAlertStatusNote("Browser test notification sent");
+      flashIsland("water", "Test alert sent");
+    } else {
+      setAlertStatusNote("Shown in-app (native alerts fire on Android APK)");
+      flashIsland("water", "Drink 250 ml to stay de-bloated");
+    }
+  }, [flashIsland]);
 
   const handleOnboardingComplete = useCallback(
     (nextSettings: AppSettings, nextTargets: DailyTargets) => {
@@ -264,6 +363,9 @@ export default function App() {
       setActiveTab("scan");
       void saveSettings(nextSettings);
       void saveTargets(nextTargets);
+      if (nextSettings.waterReminders.enabled) {
+        void syncWaterReminders(nextSettings.waterReminders, nextTargets.waterMl);
+      }
       if (!nextSettings.tourCompleted) {
         setTourOpen(true);
       }
@@ -389,6 +491,9 @@ export default function App() {
     if (!analysis || !photo) return;
     const totals = computeMealTotals(items, analysis.rawTotals, portion, usedRawFallback);
     const activeKey = dateKeyRef.current;
+    const prevSodium = computeDailyTotals(meals).sodium;
+    const prevSodiumStatus = getSodiumStatus(prevSodium, targets.sodium);
+
     const meal: LoggedMeal = {
       id: `meal-${Date.now()}`,
       mealName: analysis.mealName,
@@ -406,7 +511,23 @@ export default function App() {
     setMeals(next);
     void refreshHistory();
     feedbackSuccess();
-    flashIsland("logged", `Logged ${meal.mealName}`);
+
+    const nextSodium = computeDailyTotals(next).sodium;
+    const nextSodiumStatus = getSodiumStatus(nextSodium, targets.sodium);
+    if (
+      settings.waterReminders.sodiumAlertEnabled &&
+      nextSodiumStatus !== "ok" &&
+      prevSodiumStatus !== nextSodiumStatus
+    ) {
+      void sendInstantAlert(
+        "De-Bloat Hydration Alert",
+        `Sodium reached ${Math.round(nextSodium)} mg today — drink 500 ml of water.`,
+      );
+      flashIsland("water", `High sodium (${Math.round(nextSodium)}mg) — drink 500 ml`);
+    } else {
+      flashIsland("logged", `Logged ${meal.mealName}`);
+    }
+
     handleRescan();
   }, [
     adjusted,
@@ -415,10 +536,13 @@ export default function App() {
     flashIsland,
     handleRescan,
     items,
+    meals,
     note,
     photo,
     portion,
     refreshHistory,
+    settings.waterReminders.sodiumAlertEnabled,
+    targets.sodium,
     usedRawFallback,
   ]);
 
@@ -477,6 +601,10 @@ export default function App() {
         setEditingIngredient(null);
         return true;
       }
+      if (waterSheetOpen) {
+        setWaterSheetOpen(false);
+        return true;
+      }
       if (mealsSheetDateKey !== null) {
         setMealsSheetDateKey(null);
         return true;
@@ -530,9 +658,12 @@ export default function App() {
     showOnboarding,
     stage,
     tourOpen,
+    waterSheetOpen,
   ]);
 
   const dailyTotals = useMemo(() => computeDailyTotals(meals), [meals]);
+  const todayWaterMl = useMemo(() => computeWaterTotal(waterEntries), [waterEntries]);
+  const waterRatio = targets.waterMl > 0 ? Math.min(1, todayWaterMl / targets.waterMl) : 0;
   const kcalRemaining = Math.max(0, Math.round(targets.calories - dailyTotals.calories));
   const sodiumStatus = getSodiumStatus(dailyTotals.sodium, targets.sodium);
 
@@ -543,7 +674,9 @@ export default function App() {
         ? "logged"
         : islandBanner?.view === "error"
           ? "error"
-          : null;
+          : islandBanner?.view === "water"
+            ? "water"
+            : null;
 
   const activeMealsSheetDay = mealsSheetDateKey
     ? historyDays.find((d) => d.dateKey === mealsSheetDateKey)
@@ -561,10 +694,10 @@ export default function App() {
     }).format(new Date(meal.loggedAt));
     const bloatDot =
       meal.bloatRisk.level === "Low"
-        ? "bg-[#30D158]"
+        ? "bg-[#3CA36D]"
         : meal.bloatRisk.level === "Moderate"
-          ? "bg-[#FF9F0A]"
-          : "bg-[#FF453A]";
+          ? "bg-[#D98824]"
+          : "bg-[#DC545B]";
 
     return {
       id: meal.id,
@@ -586,32 +719,32 @@ export default function App() {
             <img
               src={meal.thumbnailDataUrl}
               alt={meal.mealName}
-              className="h-14 w-14 shrink-0 rounded-xl border border-white/10 object-cover"
+              className="h-14 w-14 shrink-0 rounded-xl border border-[#2B2320]/10 object-cover"
             />
           ) : (
-            <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-white/8 text-[#8E8E93]">
+            <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-[#FFEAE2] text-[#EE7A5A]">
               <UtensilsCrossed className="h-5 w-5" />
             </div>
           )}
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-1.5">
               <span className={`h-2 w-2 shrink-0 rounded-full ${bloatDot}`} />
-              <p className="truncate text-sm font-medium text-white">{meal.mealName}</p>
+              <p className="truncate text-sm font-semibold text-[#2B2320]">{meal.mealName}</p>
             </div>
-            <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-[#8E8E93] tabular-nums">
+            <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-[#7D716B] tabular-nums">
               <span>{timeStr}</span>
               {Math.abs(meal.portion - 1) > 0.01 && (
-                <span className="rounded bg-white/10 px-1.5 py-0.5 text-[10px] text-white">
+                <span className="rounded bg-[#F2EAE4] px-1.5 py-0.5 text-[10px] font-semibold text-[#2B2320]">
                   {meal.portion.toFixed(1)}x
                 </span>
               )}
               {meal.adjusted && (
-                <span className="rounded bg-[#0A84FF]/20 px-1.5 py-0.5 text-[10px] text-[#64D2FF]">
+                <span className="rounded bg-[#FFEAE2] px-1.5 py-0.5 text-[10px] font-semibold text-[#C85636]">
                   Adjusted
                 </span>
               )}
             </div>
-            <p className="mt-0.5 text-xs text-[#AEAEB2] tabular-nums">
+            <p className="mt-0.5 text-xs text-[#6B5F59] tabular-nums">
               {formatWhole(meal.totals.calories)} kcal · P {formatGram(meal.totals.protein)}g · Na{" "}
               {formatWhole(meal.totals.sodium)} · K {formatWhole(meal.totals.potassium)}
             </p>
@@ -623,7 +756,7 @@ export default function App() {
               feedbackTap();
               if (mealsSheetDateKey) void handleDeleteMealFromDay(mealsSheetDateKey, meal.id);
             }}
-            className="ios-press shrink-0 rounded-lg p-1.5 text-[#8E8E93] hover:bg-[#FF453A]/15 hover:text-[#FF453A]"
+            className="ios-press shrink-0 rounded-lg p-1.5 text-[#7D716B] hover:bg-[#FFE8EA] hover:text-[#DC545B]"
           >
             <Trash2 className="h-4 w-4" />
           </button>
@@ -634,8 +767,8 @@ export default function App() {
 
   if (!hydrated) {
     return (
-      <main className="flex h-[100dvh] items-center justify-center bg-black text-[#8E8E93]">
-        <span className="text-sm">Loading SculptScan…</span>
+      <main className="flex h-[100dvh] items-center justify-center text-[#7D716B]">
+        <span className="text-sm font-medium">Loading SculptScan…</span>
       </main>
     );
   }
@@ -653,13 +786,13 @@ export default function App() {
   }
 
   return (
-    <div className="relative h-[100dvh] max-h-[100dvh] w-full overflow-hidden bg-black text-white">
+    <div className="relative h-[100dvh] max-h-[100dvh] w-full overflow-hidden text-[#2B2320]">
       {/* Apple-style depth pushback when any IosSheet opens */}
       <motion.div
         initial={false}
         animate={
           anySheetOpen && !reduce
-            ? { scale: 0.96, borderRadius: 28, opacity: 0.78 }
+            ? { scale: 0.96, borderRadius: 28, opacity: 0.85 }
             : { scale: 1, borderRadius: 0, opacity: 1 }
         }
         transition={
@@ -671,10 +804,56 @@ export default function App() {
           paddingBottom: "calc(76px + var(--sab))",
           transformOrigin: "top center",
         }}
-        className="flex h-full w-full flex-col overflow-hidden bg-black"
+        className="flex h-full w-full flex-col overflow-hidden"
       >
         <header className="flex shrink-0 items-center justify-between gap-2 px-4 py-2.5">
-          <div className="w-10 shrink-0" aria-hidden="true" />
+          {/* Persistent top-left Water Ring Button */}
+          <button
+            type="button"
+            data-tour="water-btn"
+            aria-label="Open water counter and alerts"
+            onClick={() => {
+              feedbackTap();
+              setWaterSheetOpen(true);
+            }}
+            className="ios-press ios-glass relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[#3BA3E8]"
+          >
+            <svg
+              width="40"
+              height="40"
+              viewBox="0 0 40 40"
+              className="pointer-events-none absolute inset-0 -rotate-90"
+              aria-hidden="true"
+            >
+              <circle
+                cx="20"
+                cy="20"
+                r={WATER_RING_RADIUS}
+                fill="none"
+                stroke="rgba(59,163,232,0.18)"
+                strokeWidth="2.5"
+              />
+              <circle
+                cx="20"
+                cy="20"
+                r={WATER_RING_RADIUS}
+                fill="none"
+                stroke="#3BA3E8"
+                strokeWidth="2.5"
+                strokeLinecap="round"
+                strokeDasharray={WATER_RING_CIRC}
+                strokeDashoffset={WATER_RING_CIRC * (1 - waterRatio)}
+              />
+            </svg>
+            <Droplets className="relative z-10 h-4 w-4" />
+            {settings.waterReminders.enabled && (
+              <span
+                aria-label="Water reminders enabled"
+                className="absolute right-0.5 top-0.5 h-2 w-2 rounded-full bg-[#3BA3E8] ring-2 ring-[#FAF4EE]"
+              />
+            )}
+          </button>
+
           <div data-tour="dynamic-island" className="flex justify-center">
             <DynamicIsland
               view={islandView}
@@ -683,10 +862,10 @@ export default function App() {
                   <span
                     className={`h-2 w-2 rounded-full ${
                       sodiumStatus === "exceeded"
-                        ? "bg-[#FF453A]"
+                        ? "bg-[#F07B7B]"
                         : sodiumStatus === "warning"
-                          ? "bg-[#FF9F0A]"
-                          : "bg-[#30D158]"
+                          ? "bg-[#F6B756]"
+                          : "bg-[#8ED6A6]"
                     }`}
                   />
                   <span>{formatWhole(kcalRemaining)} left</span>
@@ -694,14 +873,13 @@ export default function App() {
                   <span>{formatWhole(dailyTotals.sodium)}mg Na</span>
                 </div>
               }
-              className="ios-glass border border-white/14 !bg-[#18181B]/90 !text-white shadow-black/60"
             >
               <DynamicIslandView id="analyzing" className="px-4 py-2">
-                <div className="flex items-center gap-2.5 text-xs font-medium text-white">
+                <div className="flex items-center gap-2.5 text-xs font-medium text-[#FFFDFB]">
                   {showThinkingOrb ? (
-                    <ThinkingOrb state="working" size={20} theme="dark" color="#64D2FF" />
+                    <ThinkingOrb state="working" size={20} theme="dark" color="#FFB093" />
                   ) : (
-                    <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-[#64D2FF]" />
+                    <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-[#FFB093]" />
                   )}
                   <span>
                     {retryStatus ? `Retrying ${retryStatus}…` : "Scanning meal…"}
@@ -709,13 +887,19 @@ export default function App() {
                 </div>
               </DynamicIslandView>
               <DynamicIslandView id="logged" className="px-4 py-2">
-                <div className="flex items-center gap-2 text-xs font-medium text-[#30D158]">
+                <div className="flex items-center gap-2 text-xs font-medium text-[#8ED6A6]">
                   <Check className="h-3.5 w-3.5" />
                   <span className="max-w-[200px] truncate">{islandBanner?.text}</span>
                 </div>
               </DynamicIslandView>
+              <DynamicIslandView id="water" className="px-4 py-2">
+                <div className="flex items-center gap-2 text-xs font-medium text-[#8CD4FF]">
+                  <Droplets className="h-3.5 w-3.5 shrink-0" />
+                  <span className="max-w-[220px] truncate">{islandBanner?.text}</span>
+                </div>
+              </DynamicIslandView>
               <DynamicIslandView id="error" className="px-4 py-2">
-                <div className="flex items-center gap-2 text-xs font-medium text-[#FF6961]">
+                <div className="flex items-center gap-2 text-xs font-medium text-[#F59A9A]">
                   <AlertCircle className="h-3.5 w-3.5 shrink-0" />
                   <span className="max-w-[220px] truncate">{islandBanner?.text}</span>
                 </div>
@@ -733,21 +917,20 @@ export default function App() {
               setApiKeyHint(null);
               setSettingsOpen(true);
             }}
-            className="ios-press ios-glass relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-white"
+            className="ios-press ios-glass relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[#2B2320]"
           >
             <Settings className="h-4 w-4" />
             {!settings.apiKey.trim() && (
               <span
                 aria-label="API key not configured"
-                className="absolute right-2 top-2 h-2 w-2 rounded-full bg-[#FF9F0A] ring-2 ring-[#1C1C1E]"
+                className="absolute right-2 top-2 h-2 w-2 rounded-full bg-[#EE7A5A] ring-2 ring-[#FFFDFB]"
               />
             )}
           </button>
         </header>
 
         <main className="relative min-h-0 flex-1 overflow-hidden">
-          <OrbActiveContext.Provider value={activeTab === "scan" && stage === "ready"}>
-            <AnimatePresence initial={false} custom={tabDirection}>
+          <AnimatePresence initial={false} custom={tabDirection}>
             {activeTab === "scan" && (
               <motion.div
                 key="tab-scan"
@@ -766,7 +949,6 @@ export default function App() {
               >
                 <ScanTab
                   stage={stage}
-                  orbActive={activeTab === "scan" && stage === "ready"}
                   photo={photo}
                   contextTags={contextTags}
                   note={note}
@@ -780,11 +962,14 @@ export default function App() {
                   captureError={captureError}
                   todayCalories={dailyTotals.calories}
                   todaySodium={dailyTotals.sodium}
+                  todayWaterMl={todayWaterMl}
                   targets={targets}
                   lightboxOpen={lightboxOpen}
                   onLightboxChange={setLightboxOpen}
                   activeSheet={scanSheet}
                   onActiveSheetChange={setScanSheet}
+                  onAddWater={(ml) => void handleAddWater(ml)}
+                  onOpenWaterSheet={() => setWaterSheetOpen(true)}
                   onPhotoSelected={(processed) => {
                     setPhoto(processed);
                     setStage("staged");
@@ -828,7 +1013,10 @@ export default function App() {
               >
                 <TodayTab
                   meals={meals}
+                  waterMl={todayWaterMl}
                   targets={targets}
+                  onAddWater={(ml) => void handleAddWater(ml)}
+                  onOpenWaterSheet={() => setWaterSheetOpen(true)}
                   onOpenMealsSheet={() => setMealsSheetDateKey(dateKey)}
                   onGoToScan={() => handleTabChange("scan")}
                 />
@@ -859,8 +1047,7 @@ export default function App() {
                 />
               </motion.div>
             )}
-            </AnimatePresence>
-          </OrbActiveContext.Provider>
+          </AnimatePresence>
         </main>
       </motion.div>
 
@@ -875,6 +1062,20 @@ export default function App() {
         </div>
       </nav>
 
+      {/* Water Counter & Alerts Sheet */}
+      <WaterSheet
+        open={waterSheetOpen}
+        onOpenChange={setWaterSheetOpen}
+        entries={waterEntries}
+        waterTargetMl={targets.waterMl}
+        reminders={settings.waterReminders}
+        onAddWater={(ml) => void handleAddWater(ml)}
+        onUndoWater={() => void handleUndoWater()}
+        onUpdateReminders={(next) => void handleUpdateWaterReminders(next)}
+        onSendTestAlert={() => void handleSendTestAlert()}
+        alertStatusNote={alertStatusNote}
+      />
+
       {/* Reusable Meals Log Sheet for Today & 7-Day History */}
       <IosSheet
         open={mealsSheetDateKey !== null}
@@ -888,7 +1089,7 @@ export default function App() {
           {deletedMealUndo && (
             <div
               role="status"
-              className="flex items-center justify-between rounded-xl border border-white/12 bg-[#111113] px-3.5 py-2.5 text-xs text-white"
+              className="flex items-center justify-between rounded-xl border border-[#F9CBB9] bg-[#FFEAE2] px-3.5 py-2.5 text-xs text-[#2B2320]"
             >
               <span className="truncate pr-2">
                 Deleted {deletedMealUndo.meal.mealName}
@@ -899,7 +1100,7 @@ export default function App() {
                   feedbackTap();
                   void handleUndoDeleteMeal();
                 }}
-                className="inline-flex shrink-0 items-center gap-1 font-semibold text-[#64D2FF]"
+                className="inline-flex shrink-0 items-center gap-1 font-semibold text-[#C85636]"
               >
                 <Undo2 className="h-3.5 w-3.5" />
                 Undo
@@ -910,10 +1111,10 @@ export default function App() {
           {activeMealsSheetList.length === 0 ? (
             <div className="flex flex-col items-center py-5 text-center">
               <EmptyBowlArt size={108} className="mb-3" />
-              <h3 className="text-[16px] font-semibold tracking-[-0.02em] text-white">
+              <h3 className="text-[16px] font-semibold tracking-[-0.02em] text-[#2B2320]">
                 No meals logged
               </h3>
-              <p className="mt-1 max-w-[230px] text-[13px] leading-[1.4] text-[#8E8E93]">
+              <p className="mt-1 max-w-[230px] text-[13px] leading-[1.4] text-[#7D716B]">
                 {mealsSheetDateKey === dateKey
                   ? "Scan your first meal to start tracking today."
                   : "Nothing recorded for this day."}
@@ -937,7 +1138,7 @@ export default function App() {
               items={activeMealRows}
               className="space-y-2.5"
               classNames={{
-                surface: "rounded-2xl border border-white/10 bg-[#111113] p-3",
+                surface: "rounded-2xl border border-[#2B2320]/8 bg-[#FAF4EE] p-3",
               }}
             />
           )}
@@ -959,6 +1160,7 @@ export default function App() {
         apiKeyHint={apiKeyHint}
         onSaveSettings={handleSaveSettings}
         onSaveTargets={handleSaveTargets}
+        onSendTestAlert={() => void handleSendTestAlert()}
         onReplayOnboarding={() => {
           setOnboardingStep(0);
           setReplayingOnboarding(true);

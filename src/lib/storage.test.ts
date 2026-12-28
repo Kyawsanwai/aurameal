@@ -1,26 +1,31 @@
 import { describe, expect, it } from "vitest";
 import {
   addMealLog,
+  addWaterEntry,
   clampTargets,
   deleteMealLog,
   getLocalDateKey,
   getLogsKey,
   getRecentDateKeys,
+  getWaterKey,
   loadLogs,
   loadRecentDays,
   loadSettings,
   loadTargets,
+  loadWaterEntries,
   restoreMealLog,
   saveSettings,
   saveTargets,
   SETTINGS_KEY,
   TARGETS_KEY,
+  undoLastWaterEntry,
   type StorageAdapter,
 } from "./storage";
 import {
   DEFAULT_SETTINGS,
   DEFAULT_TARGETS,
   DEFAULT_USER_PROFILE,
+  DEFAULT_WATER_REMINDERS,
   type LoggedMeal,
 } from "../types/nutrition";
 
@@ -80,7 +85,7 @@ describe("storage persistence layer", () => {
     );
   });
 
-  it("persists settings including onboardingCompleted, tourCompleted, soundEnabled, and userProfile", async () => {
+  it("persists settings including onboardingCompleted, tourCompleted, soundEnabled, userProfile, and waterReminders", async () => {
     const adapter = createMemoryAdapter();
     const customProfile = {
       sex: "female" as const,
@@ -91,6 +96,13 @@ describe("storage persistence layer", () => {
       activity: "light" as const,
       goal: "lean_cut" as const,
     };
+    const customReminders = {
+      enabled: true,
+      intervalHours: 3 as const,
+      startHour: 8,
+      endHour: 20,
+      sodiumAlertEnabled: false,
+    };
     await saveSettings(
       {
         apiKey: "test-key",
@@ -99,6 +111,7 @@ describe("storage persistence layer", () => {
         tourCompleted: true,
         soundEnabled: false,
         userProfile: customProfile,
+        waterReminders: customReminders,
       },
       adapter,
     );
@@ -109,9 +122,10 @@ describe("storage persistence layer", () => {
       tourCompleted: true,
       soundEnabled: false,
       userProfile: customProfile,
+      waterReminders: customReminders,
     });
 
-    // Legacy settings without soundEnabled or userProfile default cleanly
+    // Legacy settings without soundEnabled, userProfile, or waterReminders default cleanly
     const legacy = createMemoryAdapter({
       [SETTINGS_KEY]: JSON.stringify({
         apiKey: "k",
@@ -123,6 +137,7 @@ describe("storage persistence layer", () => {
     const loadedLegacy = await loadSettings(legacy);
     expect(loadedLegacy.soundEnabled).toBe(true);
     expect(loadedLegacy.userProfile).toEqual(DEFAULT_USER_PROFILE);
+    expect(loadedLegacy.waterReminders).toEqual(DEFAULT_WATER_REMINDERS);
   });
 
   it("returns 7 recent local date keys oldest-to-newest and aggregates DayHistoryEntry totals", async () => {
@@ -142,11 +157,14 @@ describe("storage persistence layer", () => {
     await addMealLog("2026-12-26", makeMeal("m-old", "Pasta"), adapter);
     await addMealLog("2026-12-28", makeMeal("m-1", "Eggs"), adapter);
     await addMealLog("2026-12-28", makeMeal("m-2", "Salad"), adapter);
+    await addWaterEntry("2026-12-28", 500, adapter);
+    await addWaterEntry("2026-12-28", 250, adapter);
 
     const history = await loadRecentDays(7, ref, adapter);
     expect(history).toHaveLength(7);
     expect(history[0].dateKey).toBe("2026-12-22");
     expect(history[0].totals.calories).toBe(0);
+    expect(history[0].waterMl).toBe(0);
     expect(history[4].dateKey).toBe("2026-12-26");
     expect(history[4].meals).toHaveLength(1);
     expect(history[4].totals.calories).toBe(400);
@@ -154,14 +172,18 @@ describe("storage persistence layer", () => {
     expect(history[6].meals).toHaveLength(2);
     expect(history[6].totals.calories).toBe(800);
     expect(history[6].totals.sodium).toBe(1000);
+    expect(history[6].waterMl).toBe(750);
   });
 
-  it("clamps targets within allowed bounds and recovers from corrupt JSON", async () => {
-    expect(clampTargets({ calories: 10, protein: 999, sodium: 99999, potassium: 0 })).toEqual({
+  it("clamps targets including waterMl and migrates legacy targets without waterMl", async () => {
+    expect(
+      clampTargets({ calories: 10, protein: 999, sodium: 99999, potassium: 0, waterMl: 50 }),
+    ).toEqual({
       calories: 500,
       protein: 400,
       sodium: 6000,
       potassium: 500,
+      waterMl: 1000,
     });
     expect(await loadTargets(createMemoryAdapter({ [TARGETS_KEY]: "{bad json" }))).toEqual(
       DEFAULT_TARGETS,
@@ -175,15 +197,47 @@ describe("storage persistence layer", () => {
       protein: 120,
       sodium: 6000,
       potassium: 3800,
+      waterMl: DEFAULT_TARGETS.waterMl,
     });
 
-    await saveTargets({ calories: 1850, protein: 130, sodium: 1600, potassium: 4000 }, adapter);
+    await saveTargets(
+      { calories: 1850, protein: 130, sodium: 1600, potassium: 4000, waterMl: 3000 },
+      adapter,
+    );
     expect(await loadTargets(adapter)).toEqual({
       calories: 1850,
       protein: 130,
       sodium: 1600,
       potassium: 4000,
+      waterMl: 3000,
     });
+  });
+
+  it("persists, undoes, and validates water entries safely", async () => {
+    const adapter = createMemoryAdapter();
+    const dateKey = "2026-12-28";
+    expect(getWaterKey(dateKey)).toBe("sculptscan_water_2026-12-28");
+
+    await addWaterEntry(dateKey, 250, adapter);
+    await addWaterEntry(dateKey, 5000, adapter); // clamped to 2000
+    const entries = await loadWaterEntries(dateKey, adapter);
+    expect(entries).toHaveLength(2);
+    expect(entries[0].amountMl).toBe(2000);
+    expect(entries[1].amountMl).toBe(250);
+
+    const undone = await undoLastWaterEntry(dateKey, adapter);
+    expect(undone.removed?.amountMl).toBe(2000);
+    expect(undone.entries).toHaveLength(1);
+    expect(undone.entries[0].amountMl).toBe(250);
+
+    const corrupt = createMemoryAdapter({
+      [getWaterKey(dateKey)]: JSON.stringify([
+        { id: "ok", amountMl: 300, loggedAt: "2026-12-28T10:00:00Z" },
+        { id: "bad-amt", amountMl: -50, loggedAt: "2026-12-28T10:00:00Z" },
+        { id: "bad-date", amountMl: 300, loggedAt: "not-a-date" },
+      ]),
+    });
+    expect(await loadWaterEntries(dateKey, corrupt)).toHaveLength(1);
   });
 
   it("recovers empty logs from corrupt or non-array payloads", async () => {

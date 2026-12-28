@@ -2,11 +2,13 @@ import { describe, expect, it } from "vitest";
 import {
   clampGrams,
   clampUserProfile,
+  clampWaterReminders,
   cmToFtIn,
   computeDailyTotals,
   computeMacroCalorieSplit,
   computeMealTotals,
   computeNaKRatio,
+  computeWaterTotal,
   calculateRecommendedTargets,
   formatGram,
   formatWhole,
@@ -18,6 +20,7 @@ import {
 } from "./nutrition";
 import {
   DEFAULT_USER_PROFILE,
+  DEFAULT_WATER_REMINDERS,
   type IngredientItem,
   type LoggedMeal,
   type MacroTotals,
@@ -261,6 +264,7 @@ describe("nutrition math engine", () => {
     expect(maleModerate.targets.protein).toBe(150);
     expect(maleModerate.targets.sodium).toBe(1600);
     expect(maleModerate.targets.potassium).toBe(4000);
+    expect(maleModerate.targets.waterMl).toBe(3100);
     expect(maleModerate.goalLabel).toBe("De-Bloat Cut");
 
     const femaleSmallFloor = calculateRecommendedTargets({
@@ -275,6 +279,7 @@ describe("nutrition math engine", () => {
     expect(femaleSmallFloor.targets.calories).toBe(1200);
     expect(femaleSmallFloor.targets.sodium).toBe(1600);
     expect(femaleSmallFloor.targets.potassium).toBe(3400);
+    expect(femaleSmallFloor.targets.waterMl).toBe(1900);
 
     const maleSmallFloor = calculateRecommendedTargets({
       sex: "male",
@@ -314,5 +319,33 @@ describe("nutrition math engine", () => {
     // refKg = 25 * 2.89 = 72.25; eff = 72.25 + (130 - 72.25)*0.35 = 92.46; *2.0 = 184.9 -> 185g (not 240g)
     expect(highBmi.targets.protein).toBe(185);
     expect(highBmi.targets.sodium).toBe(1800);
+  });
+
+  it("computes water totals safely and clamps water reminder settings", () => {
+    expect(
+      computeWaterTotal([
+        { id: "w1", amountMl: 250, loggedAt: "2026-12-28T09:00:00Z" },
+        { id: "w2", amountMl: 500, loggedAt: "2026-12-28T11:00:00Z" },
+        { id: "w3", amountMl: -100, loggedAt: "2026-12-28T12:00:00Z" },
+        { id: "w4", amountMl: Number.NaN, loggedAt: "2026-12-28T13:00:00Z" },
+      ]),
+    ).toBe(750);
+
+    expect(clampWaterReminders(null)).toEqual(DEFAULT_WATER_REMINDERS);
+    expect(
+      clampWaterReminders({
+        enabled: true,
+        intervalHours: 5 as 2,
+        startHour: 20,
+        endHour: 10,
+        sodiumAlertEnabled: false,
+      }),
+    ).toEqual({
+      enabled: true,
+      intervalHours: 2,
+      startHour: 20,
+      endHour: 21,
+      sodiumAlertEnabled: false,
+    });
   });
 });

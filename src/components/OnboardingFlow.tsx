@@ -1,7 +1,6 @@
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { KeyRound, SlidersHorizontal, Sparkles } from "lucide-react";
+import { Bell, Droplets, KeyRound, SlidersHorizontal, Sparkles } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
-import dietPlanEmblem from "@/assets/diet-plan-emblem.png";
 import { Button } from "@/components/ui/button";
 import { NumberInput } from "@/components/ui/number-input";
 import { NumberTicker } from "@/components/ui/number-ticker";
@@ -11,6 +10,7 @@ import { feedbackSelect, feedbackSuccess, feedbackTap } from "@/lib/feedback";
 import {
   calculateRecommendedTargets,
   clampUserProfile,
+  clampWaterReminders,
   cmToFtIn,
   ftInToCm,
   kgToLb,
@@ -30,8 +30,9 @@ import {
   type UnitSystem,
   type UserProfile,
 } from "@/types/nutrition";
+import { BalanceCrest } from "./BalanceCrest";
 import { IosSheet } from "./IosSheet";
-import { OrbActiveContext, OrbHero } from "./OrbHero";
+import { SculptHero } from "./SculptHero";
 
 export type OnboardingStep = 0 | 1 | 2 | 3;
 
@@ -66,13 +67,16 @@ export function OnboardingFlow({
   );
   const [targets, setTargets] = useState<DailyTargets>(() =>
     initialSettings.onboardingCompleted
-      ? { ...initialTargets }
+      ? clampTargets(initialTargets)
       : calculateRecommendedTargets(initialSettings.userProfile).targets,
   );
   const [manualTargets, setManualTargets] = useState(false);
   const [fineTuneOpen, setFineTuneOpen] = useState(false);
   const [apiKey, setApiKey] = useState(initialSettings.apiKey);
   const [model, setModel] = useState(initialSettings.model || DEFAULT_MODEL);
+  const [waterRemindersEnabled, setWaterRemindersEnabled] = useState(
+    initialSettings.waterReminders.enabled,
+  );
 
   const recommendation = useMemo(
     () => calculateRecommendedTargets(profile),
@@ -99,6 +103,10 @@ export function OnboardingFlow({
     feedbackSuccess();
     const cleanProfile = clampUserProfile(profile);
     const cleanTargets = clampTargets(targets);
+    const cleanReminders = clampWaterReminders({
+      ...initialSettings.waterReminders,
+      enabled: waterRemindersEnabled,
+    });
     onComplete(
       {
         apiKey: keyValue.trim(),
@@ -107,6 +115,7 @@ export function OnboardingFlow({
         tourCompleted: initialSettings.tourCompleted,
         soundEnabled: initialSettings.soundEnabled !== false,
         userProfile: cleanProfile,
+        waterReminders: cleanReminders,
       },
       cleanTargets,
     );
@@ -138,22 +147,22 @@ export function OnboardingFlow({
 
   return (
     <div
-      className="flex h-[100dvh] max-h-[100dvh] flex-col justify-between overflow-hidden bg-black px-5 text-white"
+      className="flex h-[100dvh] max-h-[100dvh] flex-col justify-between overflow-hidden px-5 text-[#2B2320]"
       style={{
         paddingTop: "max(1.25rem, var(--sat))",
         paddingBottom: "max(1.5rem, var(--sab))",
       }}
     >
-      {/* Header + 4-step Mineral Mint progress bar */}
+      {/* Header + 4-step Peach Coral progress bar */}
       <div className="mx-auto w-full max-w-md shrink-0 space-y-3">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <Sparkles className="h-4 w-4 text-[#34D399]" />
-            <span className="text-[15px] font-semibold tracking-[-0.02em]">
+            <Sparkles className="h-4 w-4 text-[#EE7A5A]" />
+            <span className="text-[15px] font-semibold tracking-[-0.02em] text-[#2B2320]">
               SculptScan
             </span>
           </div>
-          <span className="text-xs font-medium text-[#8E8E93] tabular-nums">
+          <span className="text-xs font-medium text-[#7D716B] tabular-nums">
             Step {step + 1} of 4
           </span>
         </div>
@@ -162,7 +171,7 @@ export function OnboardingFlow({
           {[0, 1, 2, 3].map((idx) => (
             <div
               key={idx}
-              className="h-1 overflow-hidden rounded-full bg-white/12"
+              className="h-1.5 overflow-hidden rounded-full bg-[#2B2320]/10"
             >
               <motion.div
                 initial={false}
@@ -173,17 +182,16 @@ export function OnboardingFlow({
                     : { type: "spring", duration: 0.36, bounce: 0 }
                 }
                 style={{ transformOrigin: "left center" }}
-                className="h-full w-full rounded-full bg-[#34D399]"
+                className="h-full w-full rounded-full bg-[#EE7A5A]"
               />
             </div>
           ))}
         </div>
       </div>
 
-      {/* Unified GPU-accelerated directional slide stage (no mode="wait", zero vertical jump) */}
+      {/* Unified GPU-accelerated directional slide stage */}
       <div className="relative mx-auto flex min-h-0 w-full max-w-md flex-1 overflow-hidden">
-        <OrbActiveContext.Provider value={step === 0}>
-          <AnimatePresence initial={false} custom={direction}>
+        <AnimatePresence initial={false} custom={direction}>
           {step === 0 && (
             <motion.div
               key="step-welcome"
@@ -199,24 +207,25 @@ export function OnboardingFlow({
               className="absolute inset-0 flex flex-col items-center justify-center text-center"
             >
               <div className="pb-5">
-                <OrbHero state="idle" size={184} active={step === 0} />
+                <SculptHero variant="onboarding" />
               </div>
-              <h1 className="text-[32px] font-semibold leading-[1.06] tracking-[-0.03em] text-white">
+              <h1 className="text-[32px] font-semibold leading-[1.06] tracking-[-0.03em] text-[#2B2320]">
                 SculptScan
               </h1>
-              <p className="mt-2.5 max-w-[270px] text-[15px] leading-[1.4] text-[#8E8E93]">
-                De-bloat & lean out — tuned to your body.
+              <p className="mt-2.5 max-w-[270px] text-[15px] font-medium leading-[1.4] text-[#7D716B]">
+                De-bloat & hydrate — tuned to your body.
               </p>
 
               <div className="mt-6 flex flex-wrap items-center justify-center gap-2">
-                {["Body-Tuned Plan", "Na:K Balance", "On-Device"].map((pill) => (
-                  <span
-                    key={pill}
-                    className="rounded-full border border-white/10 bg-[#111113] px-3 py-1.5 text-xs font-medium text-[#E5E5EA]"
-                  >
-                    {pill}
-                  </span>
-                ))}
+                <span className="rounded-full border border-[#F9CBB9] bg-[#FFEAE2] px-3 py-1.5 text-xs font-semibold text-[#C85636]">
+                  Body-Tuned Plan
+                </span>
+                <span className="rounded-full border border-[#B7E2FC] bg-[#E2F4FF] px-3 py-1.5 text-xs font-semibold text-[#1D6FA8]">
+                  Hydration Alerts
+                </span>
+                <span className="rounded-full border border-[#BCE8D0] bg-[#E3F6EC] px-3 py-1.5 text-xs font-semibold text-[#2B7C52]">
+                  On-Device
+                </span>
               </div>
             </motion.div>
           )}
@@ -236,10 +245,10 @@ export function OnboardingFlow({
               className="absolute inset-0 flex flex-col justify-center gap-3.5"
             >
               <div>
-                <h1 className="text-[26px] font-semibold leading-[1.1] tracking-[-0.03em] text-white">
+                <h1 className="text-[26px] font-semibold leading-[1.1] tracking-[-0.03em] text-[#2B2320]">
                   Your body
                 </h1>
-                <p className="mt-1 text-[13px] text-[#8E8E93]">
+                <p className="mt-1 text-[13px] text-[#7D716B]">
                   Used on-device to calculate your custom daily plan.
                 </p>
               </div>
@@ -362,7 +371,7 @@ export function OnboardingFlow({
                   </div>
                 )}
 
-                <div className="flex items-center justify-between border-t border-white/8 pt-2.5 text-[12px] text-[#8E8E93] tabular-nums">
+                <div className="flex items-center justify-between border-t border-[#2B2320]/8 pt-2.5 text-[12px] font-medium text-[#7D716B] tabular-nums">
                   <span>BMR {recommendation.bmr.toLocaleString("en-US")} kcal</span>
                   <span>BMI {recommendation.bmi.toFixed(1)}</span>
                 </div>
@@ -382,26 +391,22 @@ export function OnboardingFlow({
                 duration: reduce ? 0.12 : 0.24,
                 ease: [0.32, 0.72, 0, 1],
               }}
-              className="absolute inset-0 flex flex-col justify-center gap-3"
+              className="absolute inset-0 flex flex-col justify-center gap-2.5"
             >
               <div className="flex items-center gap-3">
-                <img
-                  src={dietPlanEmblem}
-                  alt="SculptScan custom balance emblem"
-                  className="h-11 w-11 shrink-0 rounded-2xl border border-white/10 bg-black object-cover"
-                />
+                <BalanceCrest size={44} />
                 <div className="min-w-0">
-                  <h1 className="text-[24px] font-semibold leading-[1.1] tracking-[-0.03em] text-white">
+                  <h1 className="text-[24px] font-semibold leading-[1.1] tracking-[-0.03em] text-[#2B2320]">
                     Your custom plan
                   </h1>
-                  <p className="mt-0.5 truncate text-[12px] text-[#8E8E93] tabular-nums">
+                  <p className="mt-0.5 truncate text-[12px] font-medium text-[#7D716B] tabular-nums">
                     {recommendation.rationale}
                   </p>
                 </div>
               </div>
 
               <div className="space-y-1.5">
-                <span className="block text-[11px] font-semibold uppercase tracking-[0.05em] text-[#8E8E93]">
+                <span className="block text-[11px] font-semibold uppercase tracking-[0.05em] text-[#7D716B]">
                   Activity level
                 </span>
                 <SegmentedControl<ActivityLevel>
@@ -424,7 +429,7 @@ export function OnboardingFlow({
               </div>
 
               <div className="space-y-1.5">
-                <span className="block text-[11px] font-semibold uppercase tracking-[0.05em] text-[#8E8E93]">
+                <span className="block text-[11px] font-semibold uppercase tracking-[0.05em] text-[#7D716B]">
                   Diet goal
                 </span>
                 <div
@@ -444,16 +449,16 @@ export function OnboardingFlow({
                           feedbackSelect();
                           updateProfile({ goal: card.id });
                         }}
-                        className={`ios-press rounded-2xl border px-2.5 py-2.5 text-left transition-colors ${
+                        className={`ios-press rounded-2xl border px-2.5 py-2 text-left transition-colors ${
                           active
-                            ? "border-[#34D399]/60 bg-[#34D399]/12 text-white"
-                            : "border-white/10 bg-[#111113] text-[#AEAEB2]"
+                            ? "border-[#EE7A5A] bg-[#FFEAE2] text-[#2B2320]"
+                            : "border-[#2B2320]/8 bg-white/80 text-[#7D716B]"
                         }`}
                       >
-                        <p className="text-[12px] font-semibold leading-tight text-white">
+                        <p className="text-[12px] font-semibold leading-tight text-[#2B2320]">
                           {card.title}
                         </p>
-                        <p className="mt-1 text-[10px] leading-tight text-[#8E8E93] tabular-nums">
+                        <p className="mt-1 text-[10px] leading-tight text-[#7D716B] tabular-nums">
                           {card.subtitle}
                         </p>
                       </button>
@@ -462,14 +467,14 @@ export function OnboardingFlow({
                 </div>
               </div>
 
-              <div className="ios-card space-y-2.5 rounded-[22px] p-3.5">
+              <div className="ios-card space-y-2.5 rounded-[22px] p-3">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
-                    <span className="text-[12px] font-semibold text-white">
+                    <span className="text-[12px] font-semibold text-[#2B2320]">
                       Daily plan
                     </span>
                     {manualTargets && (
-                      <span className="rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-medium text-[#34D399]">
+                      <span className="rounded-full bg-[#FFEAE2] px-2 py-0.5 text-[10px] font-semibold text-[#C85636]">
                         Custom
                       </span>
                     )}
@@ -480,58 +485,69 @@ export function OnboardingFlow({
                       feedbackTap();
                       setFineTuneOpen(true);
                     }}
-                    className="ios-press inline-flex items-center gap-1 rounded-full border border-white/12 bg-white/6 px-2.5 py-1 text-[11px] font-medium text-white"
+                    className="ios-press inline-flex items-center gap-1 rounded-full border border-[#2B2320]/10 bg-[#FAF4EE] px-2.5 py-1 text-[11px] font-semibold text-[#2B2320]"
                   >
-                    <SlidersHorizontal className="h-3 w-3 text-[#34D399]" />
+                    <SlidersHorizontal className="h-3 w-3 text-[#EE7A5A]" />
                     Fine-tune
                   </button>
                 </div>
 
-                <div className="grid grid-cols-2 gap-2.5 tabular-nums">
-                  <div className="rounded-2xl bg-white/[0.04] px-3 py-2.5">
-                    <p className="text-[10px] font-medium uppercase tracking-[0.04em] text-[#8E8E93]">
+                <div className="grid grid-cols-2 gap-2 tabular-nums">
+                  <div className="rounded-2xl bg-[#FFEAE2]/65 px-3 py-2">
+                    <p className="text-[10px] font-medium uppercase tracking-[0.04em] text-[#7D716B]">
                       Calories
                     </p>
-                    <p className="mt-0.5 text-[22px] font-semibold leading-none tracking-[-0.03em] text-white">
+                    <p className="mt-0.5 text-[21px] font-semibold leading-none tracking-[-0.03em] text-[#2B2320]">
                       <NumberTicker value={targets.calories} duration={320} />
-                      <span className="ml-1 text-[11px] font-normal text-[#8E8E93]">
+                      <span className="ml-1 text-[11px] font-normal text-[#7D716B]">
                         kcal
                       </span>
                     </p>
                   </div>
-                  <div className="rounded-2xl bg-white/[0.04] px-3 py-2.5">
-                    <p className="text-[10px] font-medium uppercase tracking-[0.04em] text-[#8E8E93]">
+                  <div className="rounded-2xl bg-[#EFE9FF]/75 px-3 py-2">
+                    <p className="text-[10px] font-medium uppercase tracking-[0.04em] text-[#7D716B]">
                       Protein
                     </p>
-                    <p className="mt-0.5 text-[22px] font-semibold leading-none tracking-[-0.03em] text-[#34D399]">
+                    <p className="mt-0.5 text-[21px] font-semibold leading-none tracking-[-0.03em] text-[#6E49D1]">
                       <NumberTicker value={targets.protein} duration={320} />
-                      <span className="ml-1 text-[11px] font-normal text-[#8E8E93]">
+                      <span className="ml-1 text-[11px] font-normal text-[#7D716B]">
                         g
                       </span>
                     </p>
                   </div>
-                  <div className="rounded-2xl bg-white/[0.04] px-3 py-2.5">
-                    <p className="text-[10px] font-medium uppercase tracking-[0.04em] text-[#8E8E93]">
+                  <div className="rounded-2xl bg-[#FFF2DC]/80 px-3 py-2">
+                    <p className="text-[10px] font-medium uppercase tracking-[0.04em] text-[#7D716B]">
                       Sodium cap
                     </p>
-                    <p className="mt-0.5 text-[22px] font-semibold leading-none tracking-[-0.03em] text-[#FF9F0A]">
+                    <p className="mt-0.5 text-[21px] font-semibold leading-none tracking-[-0.03em] text-[#B26A10]">
                       <NumberTicker value={targets.sodium} duration={320} />
-                      <span className="ml-1 text-[11px] font-normal text-[#8E8E93]">
+                      <span className="ml-1 text-[11px] font-normal text-[#7D716B]">
                         mg
                       </span>
                     </p>
                   </div>
-                  <div className="rounded-2xl bg-white/[0.04] px-3 py-2.5">
-                    <p className="text-[10px] font-medium uppercase tracking-[0.04em] text-[#8E8E93]">
+                  <div className="rounded-2xl bg-[#E3F6EC]/80 px-3 py-2">
+                    <p className="text-[10px] font-medium uppercase tracking-[0.04em] text-[#7D716B]">
                       Potassium
                     </p>
-                    <p className="mt-0.5 text-[22px] font-semibold leading-none tracking-[-0.03em] text-[#30D158]">
+                    <p className="mt-0.5 text-[21px] font-semibold leading-none tracking-[-0.03em] text-[#2B7C52]">
                       <NumberTicker value={targets.potassium} duration={320} />
-                      <span className="ml-1 text-[11px] font-normal text-[#8E8E93]">
+                      <span className="ml-1 text-[11px] font-normal text-[#7D716B]">
                         mg
                       </span>
                     </p>
                   </div>
+                </div>
+
+                {/* Water Goal Strip */}
+                <div className="flex items-center justify-between rounded-2xl border border-[#B7E2FC] bg-[#E2F4FF]/70 px-3 py-2 tabular-nums">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#1D6FA8]">
+                    <Droplets className="h-3.5 w-3.5 text-[#3BA3E8]" />
+                    Water goal
+                  </span>
+                  <span className="text-xs font-semibold text-[#2B2320]">
+                    <NumberTicker value={targets.waterMl} duration={320} /> ml / day
+                  </span>
                 </div>
               </div>
             </motion.div>
@@ -549,21 +565,21 @@ export function OnboardingFlow({
                 duration: reduce ? 0.12 : 0.24,
                 ease: [0.32, 0.72, 0, 1],
               }}
-              className="absolute inset-0 flex flex-col justify-center gap-4"
+              className="absolute inset-0 flex flex-col justify-center gap-3.5"
             >
               <div>
                 <div className="flex items-center gap-2">
-                  <KeyRound className="h-5 w-5 text-[#FF9F0A]" />
-                  <h1 className="text-[26px] font-semibold leading-[1.1] tracking-[-0.03em] text-white">
+                  <KeyRound className="h-5 w-5 text-[#EE7A5A]" />
+                  <h1 className="text-[26px] font-semibold leading-[1.1] tracking-[-0.03em] text-[#2B2320]">
                     Gemini key
                   </h1>
                 </div>
-                <p className="mt-1.5 text-[13px] text-[#8E8E93]">
+                <p className="mt-1.5 text-[13px] text-[#7D716B]">
                   Private on-device only. Android cloud backups disabled.
                 </p>
               </div>
 
-              <div className="ios-card space-y-4 rounded-[22px] p-4">
+              <div className="ios-card space-y-3.5 rounded-[22px] p-4">
                 <TextField
                   label="Gemini API key"
                   type="password"
@@ -576,7 +592,7 @@ export function OnboardingFlow({
                 />
 
                 <div className="space-y-2">
-                  <span className="block text-xs font-medium text-[#8E8E93]">
+                  <span className="block text-xs font-medium text-[#7D716B]">
                     Model
                   </span>
                   <SegmentedControl
@@ -603,11 +619,40 @@ export function OnboardingFlow({
                   size="sm"
                   optional
                 />
+
+                <div className="flex items-center justify-between gap-3 border-t border-[#2B2320]/8 pt-3">
+                  <div className="flex items-center gap-2">
+                    <Bell className="h-4 w-4 text-[#3BA3E8]" />
+                    <div>
+                      <p className="text-xs font-semibold text-[#2B2320]">
+                        Hydration reminders
+                      </p>
+                      <p className="text-[11px] text-[#7D716B]">
+                        Every 2h (09:00–21:00)
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    aria-pressed={waterRemindersEnabled}
+                    aria-label="Enable hydration reminders"
+                    onClick={() => {
+                      feedbackSelect();
+                      setWaterRemindersEnabled((prev) => !prev);
+                    }}
+                    className={`ios-press rounded-full px-3 py-1 text-xs font-semibold transition-colors ${
+                      waterRemindersEnabled
+                        ? "bg-[#3BA3E8] text-white"
+                        : "border border-[#2B2320]/10 bg-[#F2EAE4] text-[#7D716B]"
+                    }`}
+                  >
+                    {waterRemindersEnabled ? "On" : "Off"}
+                  </button>
+                </div>
               </div>
             </motion.div>
           )}
-          </AnimatePresence>
-        </OrbActiveContext.Provider>
+        </AnimatePresence>
       </div>
 
       {/* Footer navigation buttons */}
@@ -674,7 +719,7 @@ export function OnboardingFlow({
         )}
       </div>
 
-      {/* Fine-tune targets sheet (keeps Step 3 strictly non-scroll) */}
+      {/* Fine-tune targets sheet */}
       <IosSheet
         open={fineTuneOpen}
         onOpenChange={setFineTuneOpen}
@@ -684,7 +729,7 @@ export function OnboardingFlow({
           <button
             type="button"
             onClick={handleUseRecommended}
-            className="ios-press rounded-full bg-[#34D399]/16 px-2.5 py-1 text-[11px] font-semibold text-[#34D399]"
+            className="ios-press rounded-full border border-[#F9CBB9] bg-[#FFEAE2] px-2.5 py-1 text-[11px] font-semibold text-[#C85636]"
           >
             Use recommended
           </button>
@@ -747,6 +792,22 @@ export function OnboardingFlow({
             unit="mg"
             size="sm"
           />
+          <div className="col-span-2">
+            <NumberInput
+              label="Water goal"
+              value={targets.waterMl}
+              onValueChange={(val) => {
+                if (val === null) return;
+                setManualTargets(true);
+                setTargets((prev) => ({ ...prev, waterMl: val }));
+              }}
+              min={TARGET_BOUNDS.waterMl.min}
+              max={TARGET_BOUNDS.waterMl.max}
+              step={100}
+              unit="ml"
+              size="sm"
+            />
+          </div>
         </div>
         <Button
           variant="primary"

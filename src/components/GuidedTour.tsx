@@ -3,17 +3,17 @@ import { Joyride, STATUS, type EventData, type Step } from "react-joyride";
 const TOUR_STEPS: Step[] = [
   {
     target: '[data-tour="orb-scan"]',
-    title: "Scan any meal",
+    title: "Scan & live rings",
     content:
-      "Snap a photo or pick from your gallery. SculptScan estimates ingredients, calories, protein, sodium, potassium, and your fit score.",
+      "Tap the viewfinder to scan a meal. The outer terracotta ring tracks calories and the inner glacier ring tracks water.",
     placement: "bottom",
     skipBeacon: true,
   },
   {
-    target: '[data-tour="dynamic-island"]',
-    title: "Live status pill",
+    target: '[data-tour="water-btn"]',
+    title: "Water counter & alerts",
     content:
-      "Tracks your remaining daily budget, sodium alerts, AI analysis progress, and logged confirmations.",
+      "Log sips anytime, track your daily hydration ring, and schedule repeating water or high-sodium de-bloat alerts.",
     placement: "bottom",
     skipBeacon: true,
   },
@@ -21,15 +21,15 @@ const TOUR_STEPS: Step[] = [
     target: '[data-tour="nav-tabs"]',
     title: "Scan, Today & History",
     content:
-      "Switch between Scan, Today's macro donut, and the 7-day History chart reviewer — all in one zero-scroll view.",
+      "Switch between Scan, Today's macro & water overview, and the 7-day History chart reviewer — all in one zero-scroll view.",
     placement: "top",
     skipBeacon: true,
   },
   {
     target: '[data-tour="settings-btn"]',
-    title: "API key, sounds & targets",
+    title: "Profile, key & alerts",
     content:
-      "Update your private on-device Gemini key, model ID, UI sound effects, daily targets, or replay this tour anytime.",
+      "Update your body profile, private on-device Gemini key, notification preferences, or replay this tour anytime.",
     placement: "bottom",
     skipBeacon: true,
   },
@@ -54,15 +54,15 @@ export function GuidedTour({ run, onFinish }: GuidedTourProps) {
       steps={TOUR_STEPS}
       onEvent={handleEvent}
       options={{
-        backgroundColor: "#1C1C1E",
-        textColor: "#FFFFFF",
-        primaryColor: "#0A84FF",
-        arrowColor: "#1C1C1E",
-        overlayColor: "rgba(0, 0, 0, 0.78)",
+        backgroundColor: "#FFFDFB",
+        textColor: "#2B2320",
+        primaryColor: "#EE7A5A",
+        arrowColor: "#FFFDFB",
+        overlayColor: "rgba(43, 35, 32, 0.42)",
         buttons: ["back", "skip", "primary"],
         showProgress: true,
         skipBeacon: true,
-        spotlightRadius: 20,
+        spotlightRadius: 24,
         spotlightPadding: 8,
         zIndex: 1000,
         closeButtonAction: "skip",
@@ -77,41 +77,41 @@ export function GuidedTour({ run, onFinish }: GuidedTourProps) {
       }}
       styles={{
         tooltip: {
-          backgroundColor: "#1C1C1E",
-          border: "1px solid rgba(255, 255, 255, 0.14)",
-          borderRadius: 20,
-          boxShadow: "0 24px 64px rgba(0, 0, 0, 0.75)",
-          color: "#FFFFFF",
+          backgroundColor: "#FFFDFB",
+          border: "1px solid rgba(43, 35, 32, 0.1)",
+          borderRadius: 22,
+          boxShadow: "0 20px 52px rgba(72, 54, 42, 0.2)",
+          color: "#2B2320",
           maxWidth: "min(340px, calc(100vw - 32px))",
           padding: 16,
         },
         tooltipTitle: {
-          color: "#FFFFFF",
+          color: "#2B2320",
           fontSize: 15,
           fontWeight: 600,
           marginBottom: 6,
         },
         tooltipContent: {
-          color: "#AEAEB2",
+          color: "#6B5F59",
           fontSize: 13,
           lineHeight: 1.48,
           padding: "4px 0 8px",
         },
         buttonPrimary: {
-          backgroundColor: "#0A84FF",
-          color: "#FFFFFF",
+          backgroundColor: "#EE7A5A",
+          color: "#FFFDFB",
           borderRadius: 999,
           fontSize: 13,
           fontWeight: 600,
           padding: "8px 16px",
         },
         buttonBack: {
-          color: "#8E8E93",
+          color: "#7D716B",
           fontSize: 13,
           marginRight: 8,
         },
         buttonSkip: {
-          color: "#8E8E93",
+          color: "#7D716B",
           fontSize: 13,
         },
       }}

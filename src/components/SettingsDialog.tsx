@@ -1,4 +1,12 @@
-import { Calculator, RotateCcw, Trash2, Volume2, VolumeX } from "lucide-react";
+import {
+  Bell,
+  Calculator,
+  RotateCcw,
+  Send,
+  Trash2,
+  Volume2,
+  VolumeX,
+} from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
@@ -9,6 +17,7 @@ import { feedbackSelect, feedbackTap } from "@/lib/feedback";
 import {
   calculateRecommendedTargets,
   clampUserProfile,
+  clampWaterReminders,
   cmToFtIn,
   ftInToCm,
   kgToLb,
@@ -28,6 +37,8 @@ import {
   type DietGoal,
   type UnitSystem,
   type UserProfile,
+  type WaterReminderInterval,
+  type WaterReminderSettings,
 } from "@/types/nutrition";
 
 export interface SettingsDialogProps {
@@ -39,6 +50,7 @@ export interface SettingsDialogProps {
   apiKeyHint?: string | null;
   onSaveSettings: (next: AppSettings) => void;
   onSaveTargets: (next: DailyTargets) => void;
+  onSendTestAlert: () => void;
   onReplayOnboarding: () => void;
   onReplayTour: () => void;
 }
@@ -52,6 +64,7 @@ export function SettingsDialog({
   apiKeyHint = null,
   onSaveSettings,
   onSaveTargets,
+  onSendTestAlert,
   onReplayOnboarding,
   onReplayTour,
 }: SettingsDialogProps) {
@@ -60,6 +73,9 @@ export function SettingsDialog({
   const [soundEnabled, setSoundEnabled] = useState(settings.soundEnabled !== false);
   const [draftProfile, setDraftProfile] = useState<UserProfile>(() =>
     clampUserProfile(settings.userProfile),
+  );
+  const [draftReminders, setDraftReminders] = useState<WaterReminderSettings>(() =>
+    clampWaterReminders(settings.waterReminders),
   );
   const [draftTargets, setDraftTargets] = useState<DailyTargets>({ ...targets });
   const apiKeyRef = useRef<HTMLInputElement | null>(null);
@@ -70,6 +86,7 @@ export function SettingsDialog({
       setModel(settings.model || DEFAULT_MODEL);
       setSoundEnabled(settings.soundEnabled !== false);
       setDraftProfile(clampUserProfile(settings.userProfile));
+      setDraftReminders(clampWaterReminders(settings.waterReminders));
       setDraftTargets({ ...targets });
     }
   }, [open, settings, targets]);
@@ -89,6 +106,7 @@ export function SettingsDialog({
       model: model.trim() || DEFAULT_MODEL,
       soundEnabled,
       userProfile: clampUserProfile(draftProfile),
+      waterReminders: clampWaterReminders(draftReminders),
     });
     onSaveTargets(clampTargets(draftTargets));
     onOpenChange(false);
@@ -112,7 +130,7 @@ export function SettingsDialog({
       open={open}
       onOpenChange={onOpenChange}
       title="Settings"
-      description="Private on-device Gemini key, model ID, sounds, and targets."
+      description="Private on-device Gemini key, body profile, sounds, and hydration alerts."
       initialFocus={focusApiKey ? apiKeyRef : undefined}
       footer={
         <div className="flex w-full items-center justify-between gap-2">
@@ -127,13 +145,13 @@ export function SettingsDialog({
     >
       <div className="space-y-5">
         {apiKeyHint && (
-          <div className="rounded-xl border border-[#FF9F0A]/35 bg-[#FF9F0A]/12 px-3 py-2 text-xs text-[#FFD60A]">
+          <div className="rounded-xl border border-[#FAD9A5] bg-[#FFF2DC] px-3 py-2 text-xs font-medium text-[#A8620C]">
             {apiKeyHint}
           </div>
         )}
 
         <section className="space-y-3">
-          <h3 className="text-[11px] font-semibold uppercase tracking-wider text-[#8E8E93]">
+          <h3 className="text-[11px] font-semibold uppercase tracking-wider text-[#7D716B]">
             Gemini API
           </h3>
           <TextField
@@ -159,7 +177,7 @@ export function SettingsDialog({
           )}
 
           <div className="space-y-2 pt-1">
-            <span className="block text-xs font-medium text-[#8E8E93]">Model preset</span>
+            <span className="block text-xs font-medium text-[#7D716B]">Model preset</span>
             <SegmentedControl
               aria-label="Gemini model preset"
               fullWidth
@@ -184,16 +202,96 @@ export function SettingsDialog({
           />
         </section>
 
-        <section className="flex items-center justify-between border-t border-white/10 pt-4">
+        <section className="space-y-3 border-t border-[#2B2320]/8 pt-4">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Bell className="h-4 w-4 text-[#3BA3E8]" />
+              <div>
+                <h3 className="text-[11px] font-semibold uppercase tracking-wider text-[#7D716B]">
+                  Hydration Alerts
+                </h3>
+                <p className="text-[11px] text-[#7D716B]">
+                  Water reminders & high-sodium prompts
+                </p>
+              </div>
+            </div>
+            <Button
+              variant={draftReminders.enabled ? "primary" : "secondary"}
+              size="sm"
+              onClick={() => {
+                feedbackSelect();
+                setDraftReminders((p) => ({ ...p, enabled: !p.enabled }));
+              }}
+            >
+              {draftReminders.enabled ? "On" : "Off"}
+            </Button>
+          </div>
+
+          <SegmentedControl<string>
+            aria-label="Settings reminder interval"
+            fullWidth
+            size="sm"
+            value={String(draftReminders.intervalHours)}
+            options={[
+              { value: "1", label: "Every 1h" },
+              { value: "2", label: "Every 2h" },
+              { value: "3", label: "Every 3h" },
+            ]}
+            onChange={(next) => {
+              feedbackSelect();
+              setDraftReminders((p) => ({
+                ...p,
+                intervalHours: Number(next) as WaterReminderInterval,
+              }));
+            }}
+          />
+
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-medium text-[#2B2320]">High-sodium water alert</span>
+            <button
+              type="button"
+              aria-pressed={draftReminders.sodiumAlertEnabled}
+              onClick={() => {
+                feedbackSelect();
+                setDraftReminders((p) => ({
+                  ...p,
+                  sodiumAlertEnabled: !p.sodiumAlertEnabled,
+                }));
+              }}
+              className={`ios-press rounded-full px-3 py-1 text-[11px] font-semibold transition-colors ${
+                draftReminders.sodiumAlertEnabled
+                  ? "border border-[#FAD9A5] bg-[#FFF2DC] text-[#A8620C]"
+                  : "border border-[#2B2320]/10 bg-[#F2EAE4] text-[#7D716B]"
+              }`}
+            >
+              {draftReminders.sodiumAlertEnabled ? "On" : "Off"}
+            </button>
+          </div>
+
+          <Button
+            variant="secondary"
+            size="sm"
+            icon={<Send className="h-3.5 w-3.5" />}
+            onClick={() => {
+              feedbackTap();
+              onSendTestAlert();
+            }}
+            className="w-full"
+          >
+            Send Test Alert
+          </Button>
+        </section>
+
+        <section className="flex items-center justify-between border-t border-[#2B2320]/8 pt-4">
           <div className="flex items-center gap-2.5">
             {soundEnabled ? (
-              <Volume2 className="h-4 w-4 text-[#34D399]" />
+              <Volume2 className="h-4 w-4 text-[#EE7A5A]" />
             ) : (
-              <VolumeX className="h-4 w-4 text-[#8E8E93]" />
+              <VolumeX className="h-4 w-4 text-[#7D716B]" />
             )}
             <div>
-              <p className="text-sm font-medium text-white">UI Sound Effects</p>
-              <p className="text-[11px] text-[#8E8E93]">Subtle tactile audio clicks</p>
+              <p className="text-sm font-medium text-[#2B2320]">UI Sound Effects</p>
+              <p className="text-[11px] text-[#7D716B]">Subtle tactile audio clicks</p>
             </div>
           </div>
           <Button
@@ -208,13 +306,13 @@ export function SettingsDialog({
           </Button>
         </section>
 
-        <section className="space-y-3 border-t border-white/10 pt-4">
+        <section className="space-y-3 border-t border-[#2B2320]/8 pt-4">
           <div className="flex items-center justify-between gap-2">
             <div>
-              <h3 className="text-[11px] font-semibold uppercase tracking-wider text-[#8E8E93]">
+              <h3 className="text-[11px] font-semibold uppercase tracking-wider text-[#7D716B]">
                 Body Profile
               </h3>
-              <p className="text-[11px] text-[#8E8E93] tabular-nums">
+              <p className="text-[11px] text-[#7D716B] tabular-nums">
                 BMR {recommendation.bmr.toLocaleString("en-US")} · TDEE{" "}
                 {recommendation.tdee.toLocaleString("en-US")} kcal
               </p>
@@ -389,9 +487,9 @@ export function SettingsDialog({
           />
         </section>
 
-        <section className="space-y-3 border-t border-white/10 pt-4">
+        <section className="space-y-3 border-t border-[#2B2320]/8 pt-4">
           <div className="flex items-center justify-between">
-            <h3 className="text-[11px] font-semibold uppercase tracking-wider text-[#8E8E93]">
+            <h3 className="text-[11px] font-semibold uppercase tracking-wider text-[#7D716B]">
               Daily Targets
             </h3>
             <Button
@@ -441,10 +539,19 @@ export function SettingsDialog({
               step={100}
               unit="mg"
             />
+            <NumberInput
+              label="Water goal"
+              value={draftTargets.waterMl}
+              onValueChange={(v) => setDraftTargets((p) => ({ ...p, waterMl: v ?? p.waterMl }))}
+              min={TARGET_BOUNDS.waterMl.min}
+              max={TARGET_BOUNDS.waterMl.max}
+              step={100}
+              unit="ml"
+            />
           </div>
         </section>
 
-        <section className="grid grid-cols-1 gap-2 border-t border-white/10 pt-4 sm:grid-cols-2">
+        <section className="grid grid-cols-1 gap-2 border-t border-[#2B2320]/8 pt-4 sm:grid-cols-2">
           <Button
             variant="secondary"
             size="md"

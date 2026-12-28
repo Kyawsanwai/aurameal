@@ -8,14 +8,8 @@ import {
   type AppSettings,
   type DailyTargets,
 } from "../types/nutrition";
-import { OrbHero } from "./OrbHero";
 import { OnboardingFlow, type OnboardingStep } from "./OnboardingFlow";
-
-vi.mock("./drops/plasma-orb/plasma-orb", () => ({
-  PlasmaOrb: ({ state }: { state?: string }) => (
-    <div data-testid="plasma-orb" data-state={state ?? "idle"} />
-  ),
-}));
+import { SculptHero } from "./SculptHero";
 
 function OnboardingHarness({
   onComplete,
@@ -34,63 +28,40 @@ function OnboardingHarness({
   );
 }
 
-describe("OrbHero and 4-step personalized OnboardingFlow", () => {
-  it("renders CSS fallback instead of PlasmaOrb when prefers-reduced-motion is reduce", () => {
-    const original = window.matchMedia;
-    const originalGetContext = HTMLCanvasElement.prototype.getContext;
-    HTMLCanvasElement.prototype.getContext = vi.fn().mockReturnValue(null) as typeof originalGetContext;
-    window.matchMedia = vi.fn().mockImplementation((query: string) => ({
-      matches: query.includes("prefers-reduced-motion"),
-      media: query,
-      onchange: null,
-      addListener: vi.fn(),
-      removeListener: vi.fn(),
-      addEventListener: vi.fn(),
-      removeEventListener: vi.fn(),
-      dispatchEvent: vi.fn(),
-    }));
+describe("SculptHero and 4-step pastel OnboardingFlow", () => {
+  it("renders cute live illustration hero for onboarding and interactive scan variants", () => {
+    const { rerender } = render(<SculptHero variant="onboarding" />);
+    expect(screen.getByTestId("sculpt-hero")).toBeInTheDocument();
 
-    render(<OrbHero state="idle" />);
-    expect(screen.getByTestId("orb-fallback")).toBeInTheDocument();
-    expect(screen.queryByTestId("plasma-orb")).not.toBeInTheDocument();
-
-    window.matchMedia = original;
-    HTMLCanvasElement.prototype.getContext = originalGetContext;
+    rerender(
+      <SculptHero
+        variant="scan"
+        calories={400}
+        calorieGoal={1800}
+        waterMl={1000}
+        waterGoalMl={2500}
+        sodiumStatus="ok"
+        onCapture={() => {}}
+      />,
+    );
+    expect(screen.getByRole("button", { name: /tap hero illustration/i })).toBeInTheDocument();
   });
 
-  it("unmounts PlasmaOrb when active is false without removing wrapper", () => {
-    const originalGetContext = HTMLCanvasElement.prototype.getContext;
-    HTMLCanvasElement.prototype.getContext = vi.fn().mockReturnValue({}) as typeof originalGetContext;
-
-    const { rerender } = render(<OrbHero state="idle" active />);
-    expect(screen.getByTestId("plasma-orb")).toBeInTheDocument();
-
-    rerender(<OrbHero state="idle" active={false} />);
-    expect(screen.queryByTestId("plasma-orb")).not.toBeInTheDocument();
-    expect(screen.getByTestId("orb-fallback")).toBeInTheDocument();
-
-    HTMLCanvasElement.prototype.getContext = originalGetContext;
-  });
-
-  it("collects body metrics, toggles imperial units, computes live plan, fine-tunes targets, and saves profile + targets", async () => {
+  it("collects body metrics, computes water goal, fine-tunes targets, toggles hydration reminders, and saves", async () => {
     const user = userEvent.setup();
-    const originalGetContext = HTMLCanvasElement.prototype.getContext;
-    HTMLCanvasElement.prototype.getContext = vi.fn().mockReturnValue({}) as typeof originalGetContext;
     const onComplete = vi.fn();
 
     const { container } = render(<OnboardingHarness onComplete={onComplete} />);
     expect(container.firstElementChild?.className).toContain("overflow-hidden");
 
-    // Step 1: Welcome + OrbHero
+    // Step 1: Welcome + cute SculptHero
     expect(screen.getByText(/Step 1 of 4/i)).toBeInTheDocument();
-    expect(screen.getByTestId("plasma-orb")).toBeInTheDocument();
-    expect(screen.getByText(/Body-Tuned Plan/i)).toBeInTheDocument();
+    expect(screen.getByTestId("sculpt-hero")).toBeInTheDocument();
+    expect(screen.getByText(/Hydration Alerts/i)).toBeInTheDocument();
 
-    // Advance to Step 2 -> PlasmaOrb MUST unmount synchronously
+    // Advance to Step 2: Your body
     await user.click(screen.getByRole("button", { name: /continue/i }));
-    expect(screen.queryByTestId("plasma-orb")).not.toBeInTheDocument();
 
-    // Select Female, enter Age 28, Weight 60 kg, Height 165 cm
     await user.click(await screen.findByRole("radio", { name: "Female" }));
     const ageInput = screen.getByLabelText(/^age$/i);
     await user.clear(ageInput);
@@ -102,28 +73,32 @@ describe("OrbHero and 4-step personalized OnboardingFlow", () => {
     await user.clear(heightInput);
     await user.type(heightInput, "165");
 
-    // Toggle imperial units and confirm ft/in inputs render, then switch back
+    // Toggle imperial units and back
     await user.click(screen.getByRole("radio", { name: "ft · lb" }));
     expect(await screen.findByLabelText(/height \(ft\)/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/height \(in\)/i)).toBeInTheDocument();
     await user.click(screen.getByRole("radio", { name: "cm · kg" }));
     expect(await screen.findByLabelText(/^height$/i)).toBeInTheDocument();
 
-    // Advance to Step 3: Activity + Goal + Fine-tune sheet
+    // Advance to Step 3: Activity + Goal + Water goal + Fine-tune sheet
     await user.click(screen.getByRole("button", { name: /continue/i }));
     await user.click(await screen.findByRole("radio", { name: "Light" }));
     await user.click(screen.getByRole("radio", { name: /lean cut/i }));
     expect(screen.getByText(/Your custom plan/i)).toBeInTheDocument();
+    expect(screen.getByText(/Water goal/i)).toBeInTheDocument();
 
-    // Open Fine-tune sheet, override calories to 1600, confirm
+    // Open Fine-tune sheet, override calories to 1600 and water goal to 2700
     await user.click(screen.getByRole("button", { name: /fine-tune/i }));
     const sheet = await screen.findByRole("dialog", { name: /fine-tune targets/i });
     const calInput = within(sheet).getByLabelText(/daily calories/i);
     await user.clear(calInput);
     await user.type(calInput, "1600");
+    const waterInput = within(sheet).getByLabelText(/water goal/i);
+    await user.clear(waterInput);
+    await user.type(waterInput, "2700");
     await user.click(within(sheet).getByRole("button", { name: /done/i }));
 
-    // Advance to Step 4: Gemini key
+    // Advance to Step 4: Gemini key + Hydration reminders toggle
     await user.click(screen.getByRole("button", { name: /continue/i }));
     const keyInput = await screen.findByLabelText(/gemini api key/i);
     expect(keyInput).toHaveAttribute("type", "password");
@@ -132,7 +107,9 @@ describe("OrbHero and 4-step personalized OnboardingFlow", () => {
       expect(screen.getByRole("radio", { name: "gemini-2.5-flash" })).toBeInTheDocument();
     });
 
+    await user.click(screen.getByRole("button", { name: /enable hydration reminders/i }));
     await user.click(screen.getByRole("button", { name: /skip key for now/i }));
+
     expect(onComplete).toHaveBeenCalledTimes(1);
     expect(onComplete).toHaveBeenCalledWith(
       {
@@ -150,15 +127,21 @@ describe("OrbHero and 4-step personalized OnboardingFlow", () => {
           activity: "light",
           goal: "lean_cut",
         },
+        waterReminders: {
+          enabled: true,
+          intervalHours: 2,
+          startHour: 9,
+          endHour: 21,
+          sodiumAlertEnabled: true,
+        },
       },
       {
         calories: 1600,
         protein: 120,
         sodium: 1800,
         potassium: 3400,
+        waterMl: 2700,
       },
     );
-
-    HTMLCanvasElement.prototype.getContext = originalGetContext;
   });
 });

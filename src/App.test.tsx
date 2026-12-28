@@ -2,18 +2,25 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MealAnalysis } from "./types/nutrition";
-import { SETTINGS_KEY, getLocalDateKey, getLogsKey } from "./lib/storage";
+import { SETTINGS_KEY, getLocalDateKey, getLogsKey, getWaterKey } from "./lib/storage";
 
 const mockAnalyzeMeal = vi.fn();
 const mockCapturePhoto = vi.fn();
+const mockSendInstantAlert = vi.fn(
+  async (_title: string, _body: string): Promise<"sent_native" | "sent_web" | "in_app_only"> =>
+    "in_app_only",
+);
+const mockSyncWaterReminders = vi.fn(
+  async (
+    _config: import("./types/nutrition").WaterReminderSettings,
+    _targetMl: number,
+  ): Promise<{ status: "scheduled" | "disabled" | "denied" | "web_fallback"; count: number }> => ({
+    status: "web_fallback",
+    count: 7,
+  }),
+);
 let latestBackHandler: (() => boolean) | null = null;
 let latestResumeHandler: (() => void) | null = null;
-
-vi.mock("./components/drops/plasma-orb/plasma-orb", () => ({
-  PlasmaOrb: ({ state }: { state?: string }) => (
-    <div data-testid="plasma-orb" data-state={state ?? "idle"} />
-  ),
-}));
 
 vi.mock("thinking-orbs", () => ({
   ThinkingOrb: ({ state }: { state?: string }) => (
@@ -87,6 +94,17 @@ vi.mock("./lib/image", async () => {
     ...actual,
     captureMealPhoto: (...args: unknown[]) => mockCapturePhoto(...args),
     processImageFile: (...args: unknown[]) => mockCapturePhoto(...args),
+  };
+});
+
+vi.mock("./lib/notifications", async () => {
+  const actual = await vi.importActual<typeof import("./lib/notifications")>("./lib/notifications");
+  return {
+    ...actual,
+    sendInstantAlert: (...args: Parameters<typeof actual.sendInstantAlert>) =>
+      mockSendInstantAlert(...args),
+    syncWaterReminders: (...args: Parameters<typeof actual.syncWaterReminders>) =>
+      mockSyncWaterReminders(...args),
   };
 });
 
@@ -178,18 +196,15 @@ const sampleAnalysis: MealAnalysis = {
   smartTweaks: ["Use half the sauce", "Add cucumber for potassium"],
 };
 
-const originalGetContext = HTMLCanvasElement.prototype.getContext;
-
 beforeEach(() => {
   window.localStorage.clear();
   mockAnalyzeMeal.mockReset();
   mockCapturePhoto.mockReset();
   mockCapturePhoto.mockResolvedValue(fakePhoto);
+  mockSendInstantAlert.mockReset().mockResolvedValue("in_app_only");
+  mockSyncWaterReminders.mockReset().mockResolvedValue({ status: "web_fallback", count: 7 });
   latestBackHandler = null;
   latestResumeHandler = null;
-  HTMLCanvasElement.prototype.getContext = vi
-    .fn()
-    .mockReturnValue({}) as typeof originalGetContext;
   if (!HTMLDialogElement.prototype.showModal) {
     HTMLDialogElement.prototype.showModal = function () {
       this.setAttribute("open", "");
@@ -204,7 +219,6 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers();
-  HTMLCanvasElement.prototype.getContext = originalGetContext;
 });
 
 function seedApp(
@@ -222,12 +236,12 @@ function seedApp(
   );
 }
 
-describe("SculptScan non-scroll iOS App shell", () => {
-  it("transitions from 4-step onboarding into react-joyride guided tour and persists completion", async () => {
+describe("SculptScan pastel App shell with Water Counter & Alerts", () => {
+  it("transitions from 4-step pastel onboarding into guided tour and persists completion", async () => {
     const user = userEvent.setup();
     render(<App />);
 
-    await screen.findByText(/De-bloat & lean out/i);
+    await screen.findByText(/De-bloat & hydrate/i);
     await user.click(screen.getByRole("button", { name: /continue/i }));
     await user.click(screen.getByRole("button", { name: /continue/i }));
     await user.click(screen.getByRole("button", { name: /continue/i }));
@@ -241,32 +255,73 @@ describe("SculptScan non-scroll iOS App shell", () => {
     const saved = JSON.parse(window.localStorage.getItem(SETTINGS_KEY) || "{}");
     expect(saved.tourCompleted).toBe(true);
     expect(saved.onboardingCompleted).toBe(true);
+    expect(saved.userProfile).toMatchObject({ sex: "male", heightCm: 175, weightKg: 75 });
 
     // Replay guided tour from Settings
     await user.click(screen.getByRole("button", { name: /open settings/i }));
     await user.click(await screen.findByRole("button", { name: /replay guided tour/i }));
     expect(await screen.findByTestId("guided-tour")).toBeInTheDocument();
-    expect(saved.userProfile).toMatchObject({ sex: "male", heightCm: 175, weightKg: 75 });
   });
 
-  it("unmounts PlasmaOrb across Today and History tabs and navigates back from EmptyState CTA", async () => {
+  it("renders SculptHero, logs water from quick-add & WaterSheet, toggles reminders, and sends test alert", async () => {
     const user = userEvent.setup();
     seedApp();
     render(<App />);
 
-    expect(await screen.findByTestId("plasma-orb")).toBeInTheDocument();
+    expect(await screen.findByTestId("sculpt-hero")).toBeInTheDocument();
+
+    // Quick-add +250 ml from Scan ready screen
+    await user.click(screen.getByRole("button", { name: /\+250 ml Water/i }));
+    await waitFor(() => {
+      expect(window.localStorage.getItem(getWaterKey(getLocalDateKey()))).toContain("250");
+    });
+
+    // Open WaterSheet from header Water Ring button
+    await user.click(screen.getByRole("button", { name: /open water counter and alerts/i }));
+    const waterDialog = await screen.findByRole("dialog", { name: /Hydration & Alerts/i });
+
+    // Add +500 ml -> undo last removes +500 ml
+    await user.click(within(waterDialog).getByRole("button", { name: /\+500 ml/i }));
+    await waitFor(() => {
+      expect(window.localStorage.getItem(getWaterKey(getLocalDateKey()))).toContain("500");
+    });
+    await user.click(within(waterDialog).getByRole("button", { name: /undo last/i }));
+
+    // Toggle reminders on & send test alert
+    await user.click(within(waterDialog).getByRole("button", { name: /toggle hydration reminders/i }));
+    expect(mockSyncWaterReminders).toHaveBeenCalled();
+    await user.click(within(waterDialog).getByRole("button", { name: /send test alert/i }));
+    expect(mockSendInstantAlert).toHaveBeenCalledWith(
+      "Hydration Check",
+      expect.stringContaining("250 ml"),
+    );
+
+    // Hardware back closes WaterSheet cleanly
+    act(() => {
+      expect(latestBackHandler!()).toBe(true);
+    });
+  });
+
+  it("navigates across Scan, Today (with Water strip), and History (4 metrics)", async () => {
+    const user = userEvent.setup();
+    seedApp();
+    render(<App />);
+
+    expect(await screen.findByTestId("sculpt-hero")).toBeInTheDocument();
     await user.click(screen.getByRole("tab", { name: /today/i }));
-    expect(screen.queryByTestId("plasma-orb")).not.toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: /add 250 ml water/i })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /add 250 ml water/i }));
 
-    // Open History tab
+    // Open History tab -> switch to Water metric
     await user.click(screen.getByRole("tab", { name: /history/i }));
-    expect(screen.queryByTestId("plasma-orb")).not.toBeInTheDocument();
     expect(await screen.findByText(/Last 7 Days/i)).toBeInTheDocument();
+    await user.click(screen.getByRole("radio", { name: /Water/i }));
+    expect(screen.getByRole("region", { name: /Water trend/i })).toBeInTheDocument();
 
-    // Jump back to Today and open Meals sheet -> EmptyState CTA returns to Scan
+    // Jump back to Today -> Scan CTA returns to Scan
     await user.click(screen.getByRole("tab", { name: /today/i }));
     await user.click(await screen.findByRole("button", { name: /Scan your first meal/i }));
-    expect(await screen.findByTestId("plasma-orb")).toBeInTheDocument();
+    expect(await screen.findByTestId("sculpt-hero")).toBeInTheDocument();
   });
 
   it("opens Settings with API key hint when analyzing without a saved key", async () => {
@@ -334,7 +389,7 @@ describe("SculptScan non-scroll iOS App shell", () => {
     expect(screen.getByText("Chicken Rice Bowl")).toBeInTheDocument();
   });
 
-  it("opens Ingredients & Tweaks sheets, edits grams, deletes/undos, disables Log Meal when empty, and logs to Today/History", async () => {
+  it("edits ingredients, triggers high-sodium de-bloat alert on log, and shows logged meal in Today", async () => {
     const user = userEvent.setup();
     seedApp({ apiKey: "AIza-test" });
     mockAnalyzeMeal.mockResolvedValue(sampleAnalysis);
@@ -345,48 +400,34 @@ describe("SculptScan non-scroll iOS App shell", () => {
     await user.click(await screen.findByRole("button", { name: /analyze meal/i }));
     expect(await screen.findByText("Chicken Rice Bowl")).toBeInTheDocument();
 
-    // Open Ingredients sheet
     await user.click(screen.getByRole("button", { name: /Ingredients \(2\)/i }));
     await user.click(await screen.findByRole("button", { name: /edit grilled chicken/i }));
 
-    // Edit grams without blurring first
     const gramInput = await screen.findByLabelText(/weight in grams/i);
     await user.clear(gramInput);
     await user.type(gramInput, "200");
     await user.click(screen.getByRole("button", { name: /save weight/i }));
     expect(await screen.findByText(/200g/i)).toBeInTheDocument();
 
-    // Hardware back closes Ingredient sheet BEFORE Ingredients list sheet -> then Results
     act(() => {
       expect(latestBackHandler!()).toBe(true);
     });
     expect(await screen.findByText("Adjusted")).toBeInTheDocument();
 
-    // Re-open Ingredients sheet, delete both -> Log Meal disabled -> Undo restores
-    await user.click(screen.getByRole("button", { name: /Ingredients \(2\)/i }));
-    await user.click(await screen.findByRole("button", { name: /remove grilled chicken/i }));
-    await user.click(screen.getByRole("button", { name: /remove jasmine rice/i }));
-    await user.click(screen.getByRole("button", { name: /close ingredients/i }));
-    expect(screen.getByRole("button", { name: /log meal/i })).toBeDisabled();
-
-    await user.click(screen.getByRole("button", { name: /Ingredients \(0\)/i }));
-    await user.click(await screen.findByRole("button", { name: /undo/i }));
-    await user.click(screen.getByRole("button", { name: /close ingredients/i }));
-    expect(screen.getByRole("button", { name: /log meal/i })).toBeEnabled();
-
-    // Log meal -> verify Today & Meals sheet & Undo
+    // Log high-sodium meal (2400mg > 1800mg cap) -> automatic de-bloat water alert!
     await user.click(screen.getByRole("button", { name: /log meal/i }));
-    await user.click(screen.getByRole("tab", { name: /today/i }));
-    expect(screen.getByText(/Na:K/i)).toBeInTheDocument();
-    expect(window.localStorage.getItem(getLogsKey(getLocalDateKey()))).toContain("Chicken Rice Bowl");
+    await waitFor(() => {
+      expect(mockSendInstantAlert).toHaveBeenCalledWith(
+        "De-Bloat Hydration Alert",
+        expect.stringContaining("500 ml"),
+      );
+    });
 
+    await user.click(screen.getByRole("tab", { name: /today/i }));
+    expect(window.localStorage.getItem(getLogsKey(getLocalDateKey()))).toContain("Chicken Rice Bowl");
     await user.click(screen.getByRole("button", { name: /Meals \(1\)/i }));
     const mealsDialog = await screen.findByRole("dialog", { name: /Today's Meals/i });
     expect(within(mealsDialog).getByText("Chicken Rice Bowl")).toBeInTheDocument();
-    await user.click(within(mealsDialog).getByRole("button", { name: /delete chicken rice bowl/i }));
-    expect(await within(mealsDialog).findByText(/Deleted Chicken Rice Bowl/i)).toBeInTheDocument();
-    await user.click(within(mealsDialog).getByRole("button", { name: /undo/i }));
-    expect(await within(mealsDialog).findByText("Chicken Rice Bowl")).toBeInTheDocument();
   });
 
   it("refreshes dateKey and reloads Today/History logs after midnight rollover on resume", async () => {

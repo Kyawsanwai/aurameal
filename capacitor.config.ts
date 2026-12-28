@@ -6,12 +6,12 @@ const config: CapacitorConfig = {
   webDir: "dist",
   android: {
     adjustMarginsForEdgeToEdge: "force",
-    backgroundColor: "#000000",
+    backgroundColor: "#FAF4EE",
   },
   plugins: {
     StatusBar: {
-      style: "DARK",
-      backgroundColor: "#000000",
+      style: "LIGHT",
+      backgroundColor: "#FAF4EE",
     },
   },
 };

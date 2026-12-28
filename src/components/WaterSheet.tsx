@@ -1,0 +1,337 @@
+import { Bell, BellOff, Droplets, RotateCcw, Send } from "lucide-react";
+import { motion, useReducedMotion } from "motion/react";
+import { Button } from "@/components/ui/button";
+import { NumberTicker } from "@/components/ui/number-ticker";
+import { SegmentedControl } from "@/components/ui/segmented-control";
+import { feedbackSelect, feedbackTap } from "@/lib/feedback";
+import { computeReminderHours } from "@/lib/notifications";
+import { clampWaterReminders, computeWaterTotal } from "@/lib/nutrition";
+import type {
+  WaterEntry,
+  WaterReminderInterval,
+  WaterReminderSettings,
+} from "@/types/nutrition";
+import { IosSheet } from "./IosSheet";
+
+export interface WaterSheetProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  entries: WaterEntry[];
+  waterTargetMl: number;
+  reminders: WaterReminderSettings;
+  onAddWater: (amountMl: number) => void;
+  onUndoWater: () => void;
+  onUpdateReminders: (next: WaterReminderSettings) => void;
+  onSendTestAlert: () => void;
+  alertStatusNote: string | null;
+}
+
+const QUICK_AMOUNTS = [250, 500, 750] as const;
+
+function formatHour(hour: number): string {
+  return `${String(hour).padStart(2, "0")}:00`;
+}
+
+export function WaterSheet({
+  open,
+  onOpenChange,
+  entries,
+  waterTargetMl,
+  reminders,
+  onAddWater,
+  onUndoWater,
+  onUpdateReminders,
+  onSendTestAlert,
+  alertStatusNote,
+}: WaterSheetProps) {
+  const reduce = useReducedMotion() ?? false;
+  const totalMl = computeWaterTotal(entries);
+  const ratio = waterTargetMl > 0 ? Math.min(1, totalMl / waterTargetMl) : 0;
+  const pct = waterTargetMl > 0 ? Math.round((totalMl / waterTargetMl) * 100) : 0;
+  const remainingMl = Math.max(0, waterTargetMl - totalMl);
+  const reminderHours = computeReminderHours(reminders);
+
+  const patchReminders = (patch: Partial<WaterReminderSettings>) => {
+    onUpdateReminders(clampWaterReminders({ ...reminders, ...patch }));
+  };
+
+  return (
+    <IosSheet
+      open={open}
+      onOpenChange={onOpenChange}
+      title="Hydration & Alerts"
+      subtitle="Daily water log & de-bloat reminders"
+      headerAction={
+        entries.length > 0 ? (
+          <button
+            type="button"
+            onClick={() => {
+              feedbackTap();
+              onUndoWater();
+            }}
+            className="ios-press inline-flex items-center gap-1 rounded-full border border-[#B7E2FC] bg-[#E2F4FF] px-2.5 py-1 text-[11px] font-semibold text-[#1D6FA8]"
+          >
+            <RotateCcw className="h-3 w-3 text-[#3BA3E8]" />
+            Undo last
+          </button>
+        ) : undefined
+      }
+    >
+      <div className="space-y-3.5 pb-1">
+        {/* Progress & Quick-Add Card */}
+        <div className="ios-card space-y-3.5 rounded-[22px] p-4">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#7D716B]">
+                Water today
+              </p>
+              <p className="mt-0.5 text-[30px] font-semibold leading-none tracking-[-0.04em] text-[#2B2320] tabular-nums">
+                <NumberTicker value={totalMl} duration={280} />
+                <span className="ml-1.5 text-sm font-normal tracking-normal text-[#7D716B]">
+                  / {waterTargetMl.toLocaleString("en-US")} ml
+                </span>
+              </p>
+            </div>
+            <span className="inline-flex items-center gap-1 rounded-full border border-[#B7E2FC] bg-[#E2F4FF] px-2.5 py-1 text-xs font-semibold text-[#1D6FA8] tabular-nums">
+              <Droplets className="h-3.5 w-3.5 text-[#3BA3E8]" />
+              {pct}%
+            </span>
+          </div>
+
+          <div className="h-2.5 w-full overflow-hidden rounded-full bg-[#E2F4FF]">
+            <motion.div
+              initial={false}
+              animate={{ scaleX: ratio }}
+              transition={
+                reduce
+                  ? { duration: 0 }
+                  : { type: "spring", duration: 0.45, bounce: 0.06 }
+              }
+              style={{ transformOrigin: "left center" }}
+              className="h-full w-full rounded-full bg-[#3BA3E8]"
+            />
+          </div>
+
+          <p
+            className={`text-xs font-medium tabular-nums ${
+              remainingMl === 0 ? "text-[#3CA36D]" : "text-[#7D716B]"
+            }`}
+          >
+            {remainingMl === 0
+              ? "Daily hydration goal reached!"
+              : `${remainingMl.toLocaleString("en-US")} ml left to reach your goal`}
+          </p>
+
+          <div className="grid grid-cols-3 gap-2">
+            {QUICK_AMOUNTS.map((ml) => (
+              <button
+                key={ml}
+                type="button"
+                onClick={() => onAddWater(ml)}
+                className="ios-press flex h-11 items-center justify-center rounded-2xl border border-[#B7E2FC] bg-[#E2F4FF] text-[13px] font-semibold text-[#1D6FA8] tabular-nums"
+              >
+                +{ml} ml
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Hydration Alerts Card */}
+        <div className="ios-card space-y-3 rounded-[22px] p-3.5">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              {reminders.enabled ? (
+                <Bell className="h-4 w-4 text-[#3BA3E8]" />
+              ) : (
+                <BellOff className="h-4 w-4 text-[#7D716B]" />
+              )}
+              <div>
+                <p className="text-[13px] font-semibold text-[#2B2320]">
+                  Hydration reminders
+                </p>
+                <p className="text-[11px] text-[#7D716B] tabular-nums">
+                  {reminders.enabled
+                    ? `${reminderHours.length} daily alerts · ${formatHour(reminders.startHour)}–${formatHour(reminders.endHour)}`
+                    : "Repeating local Android alerts"}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              aria-pressed={reminders.enabled}
+              aria-label="Toggle hydration reminders"
+              onClick={() => {
+                feedbackSelect();
+                patchReminders({ enabled: !reminders.enabled });
+              }}
+              className={`ios-press rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+                reminders.enabled
+                  ? "bg-[#3BA3E8] text-white"
+                  : "border border-[#2B2320]/10 bg-[#F2EAE4] text-[#7D716B]"
+              }`}
+            >
+              {reminders.enabled ? "On" : "Off"}
+            </button>
+          </div>
+
+          <div className="space-y-1.5">
+            <span className="block text-[11px] font-medium text-[#7D716B]">
+              Reminder interval
+            </span>
+            <SegmentedControl<string>
+              aria-label="Reminder interval"
+              fullWidth
+              size="sm"
+              value={String(reminders.intervalHours)}
+              options={[
+                { value: "1", label: "Every 1h" },
+                { value: "2", label: "Every 2h" },
+                { value: "3", label: "Every 3h" },
+              ]}
+              onChange={(val) => {
+                feedbackSelect();
+                patchReminders({ intervalHours: Number(val) as WaterReminderInterval });
+              }}
+            />
+          </div>
+
+          <div className="grid grid-cols-2 gap-2 text-[11px]">
+            <div className="flex items-center justify-between gap-1 rounded-xl border border-[#2B2320]/8 bg-[#FAF4EE] px-2.5 py-2">
+              <span className="text-[#7D716B]">Start</span>
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  aria-label="Earlier start hour"
+                  onClick={() =>
+                    patchReminders({ startHour: Math.max(0, reminders.startHour - 1) })
+                  }
+                  className="ios-press h-6 w-6 rounded-md bg-white text-[#2B2320] shadow-xs"
+                >
+                  −
+                </button>
+                <span className="w-9 text-center font-semibold text-[#2B2320] tabular-nums">
+                  {formatHour(reminders.startHour)}
+                </span>
+                <button
+                  type="button"
+                  aria-label="Later start hour"
+                  onClick={() =>
+                    patchReminders({
+                      startHour: Math.min(reminders.endHour - 1, reminders.startHour + 1),
+                    })
+                  }
+                  className="ios-press h-6 w-6 rounded-md bg-white text-[#2B2320] shadow-xs"
+                >
+                  +
+                </button>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between gap-1 rounded-xl border border-[#2B2320]/8 bg-[#FAF4EE] px-2.5 py-2">
+              <span className="text-[#7D716B]">End</span>
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  aria-label="Earlier end hour"
+                  onClick={() =>
+                    patchReminders({
+                      endHour: Math.max(reminders.startHour + 1, reminders.endHour - 1),
+                    })
+                  }
+                  className="ios-press h-6 w-6 rounded-md bg-white text-[#2B2320] shadow-xs"
+                >
+                  −
+                </button>
+                <span className="w-9 text-center font-semibold text-[#2B2320] tabular-nums">
+                  {formatHour(reminders.endHour)}
+                </span>
+                <button
+                  type="button"
+                  aria-label="Later end hour"
+                  onClick={() =>
+                    patchReminders({ endHour: Math.min(23, reminders.endHour + 1) })
+                  }
+                  className="ios-press h-6 w-6 rounded-md bg-white text-[#2B2320] shadow-xs"
+                >
+                  +
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between gap-3 border-t border-[#2B2320]/8 pt-2.5">
+            <div>
+              <p className="text-xs font-medium text-[#2B2320]">High-sodium water alert</p>
+              <p className="text-[11px] text-[#7D716B]">
+                Prompts 500 ml when sodium hits 80%
+              </p>
+            </div>
+            <button
+              type="button"
+              aria-pressed={reminders.sodiumAlertEnabled}
+              aria-label="Toggle high-sodium water alert"
+              onClick={() => {
+                feedbackSelect();
+                patchReminders({ sodiumAlertEnabled: !reminders.sodiumAlertEnabled });
+              }}
+              className={`ios-press rounded-full px-3 py-1 text-[11px] font-semibold transition-colors ${
+                reminders.sodiumAlertEnabled
+                  ? "border border-[#FAD9A5] bg-[#FFF2DC] text-[#A8620C]"
+                  : "border border-[#2B2320]/10 bg-[#F2EAE4] text-[#7D716B]"
+              }`}
+            >
+              {reminders.sodiumAlertEnabled ? "On" : "Off"}
+            </button>
+          </div>
+
+          <Button
+            variant="secondary"
+            size="md"
+            icon={<Send className="h-3.5 w-3.5" />}
+            onClick={() => {
+              feedbackTap();
+              onSendTestAlert();
+            }}
+            className="ios-press w-full rounded-full"
+          >
+            Send Test Alert
+          </Button>
+          {alertStatusNote && (
+            <p role="status" className="text-center text-[11px] text-[#7D716B]">
+              {alertStatusNote}
+            </p>
+          )}
+        </div>
+
+        {/* Recent Sips */}
+        {entries.length > 0 && (
+          <div className="ios-card rounded-[22px] p-3.5">
+            <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.05em] text-[#7D716B]">
+              Recent sips
+            </p>
+            <div className="space-y-1.5">
+              {entries.slice(0, 4).map((entry) => {
+                const timeStr = new Intl.DateTimeFormat(undefined, {
+                  hour: "2-digit",
+                  minute: "2-digit",
+                  hour12: false,
+                }).format(new Date(entry.loggedAt));
+                return (
+                  <div
+                    key={entry.id}
+                    className="flex items-center justify-between rounded-xl bg-[#FAF4EE] px-3 py-2 text-xs tabular-nums"
+                  >
+                    <span className="inline-flex items-center gap-1.5 font-semibold text-[#2B2320]">
+                      <Droplets className="h-3.5 w-3.5 text-[#3BA3E8]" />+{entry.amountMl} ml
+                    </span>
+                    <span className="text-[#7D716B]">{timeStr}</span>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+      </div>
+    </IosSheet>
+  );
+}
