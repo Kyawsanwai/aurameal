@@ -1,6 +1,5 @@
-import { Bell, BellOff, Droplets, Flame, RotateCcw, Send } from "lucide-react";
+import { Bell, BellOff, Droplets, RotateCcw } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
-import { Button } from "@/components/ui/button";
 import { NumberTicker } from "@/components/ui/number-ticker";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { feedbackSelect, feedbackTap } from "@/lib/feedback";
@@ -12,6 +11,7 @@ import type {
   WaterReminderInterval,
   WaterReminderSettings,
 } from "@/types/nutrition";
+import { AnimatedFlame } from "./AnimatedFlame";
 import { IosSheet } from "./IosSheet";
 
 export interface WaterSheetProps {
@@ -24,8 +24,6 @@ export interface WaterSheetProps {
   onAddWater: (amountMl: number) => void;
   onUndoWater: () => void;
   onUpdateReminders: (next: WaterReminderSettings) => void;
-  onSendTestAlert: () => void;
-  onSendTestStreakAlert?: () => void;
   alertStatusNote: string | null;
 }
 
@@ -45,8 +43,6 @@ export function WaterSheet({
   onAddWater,
   onUndoWater,
   onUpdateReminders,
-  onSendTestAlert,
-  onSendTestStreakAlert,
   alertStatusNote,
 }: WaterSheetProps) {
   const reduce = useReducedMotion() ?? false;
@@ -293,10 +289,10 @@ export function WaterSheet({
           <div className="space-y-2 border-t border-[#2B2320]/8 pt-2.5">
             <div className="flex items-center justify-between gap-2">
               <div className="flex min-w-0 items-center gap-2">
-                <Flame
-                  className={`h-4 w-4 shrink-0 ${
-                    reminders.streakReminderEnabled ? "text-[#EE7A5A]" : "text-[#7D716B]"
-                  }`}
+                <AnimatedFlame
+                  size={16}
+                  active={reminders.streakReminderEnabled}
+                  atRisk={Boolean(streak?.streakAtRisk)}
                 />
                 <div className="min-w-0">
                   <p className="text-xs font-semibold text-[#2B2320]">Streak reminder</p>
@@ -363,32 +359,6 @@ export function WaterSheet({
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-2">
-            <Button
-              variant="secondary"
-              size="sm"
-              icon={<Send className="h-3.5 w-3.5" />}
-              onClick={() => {
-                feedbackTap();
-                onSendTestAlert();
-              }}
-              className="ios-press w-full rounded-full"
-            >
-              Test Water Alert
-            </Button>
-            <Button
-              variant="secondary"
-              size="sm"
-              icon={<Flame className="h-3.5 w-3.5 text-[#EE7A5A]" />}
-              onClick={() => {
-                feedbackTap();
-                onSendTestStreakAlert?.();
-              }}
-              className="ios-press w-full rounded-full"
-            >
-              Test Streak Alert
-            </Button>
-          </div>
           {alertStatusNote && (
             <p role="status" className="text-center text-[11px] text-[#7D716B]">
               {alertStatusNote}

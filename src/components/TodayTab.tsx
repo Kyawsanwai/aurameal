@@ -1,4 +1,4 @@
-import { ChevronRight, Droplets, Flame, Sparkles, UtensilsCrossed } from "lucide-react";
+import { ChevronRight, Droplets, Sparkles, UtensilsCrossed } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
 import { useMemo } from "react";
 import {
@@ -18,6 +18,7 @@ import {
   getSodiumStatus,
 } from "@/lib/nutrition";
 import type { DailyTargets, LoggedMeal, StreakStats } from "@/types/nutrition";
+import { AnimatedFlame } from "./AnimatedFlame";
 import { EmptyBowlArt } from "./EmptyBowlArt";
 
 export interface TodayTabProps {
@@ -162,7 +163,7 @@ export function TodayTab({
                   : "border-[#F5C58A] bg-[#FFF2DF] text-[#B85E0A]"
               }`}
             >
-              <Flame className="h-3 w-3 shrink-0" />
+              <AnimatedFlame size={14} active atRisk={streak.streakAtRisk} />
               {streak.currentStreak}
             </motion.span>
           )}

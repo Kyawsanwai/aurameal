@@ -1,9 +1,7 @@
 import {
   Bell,
   Calculator,
-  Flame,
   RotateCcw,
-  Send,
   Trash2,
   Volume2,
   VolumeX,
@@ -51,8 +49,6 @@ export interface SettingsDialogProps {
   apiKeyHint?: string | null;
   onSaveSettings: (next: AppSettings) => void;
   onSaveTargets: (next: DailyTargets) => void;
-  onSendTestAlert: () => void;
-  onSendTestStreakAlert?: () => void;
   onReplayOnboarding: () => void;
   onReplayTour: () => void;
 }
@@ -66,8 +62,6 @@ export function SettingsDialog({
   apiKeyHint = null,
   onSaveSettings,
   onSaveTargets,
-  onSendTestAlert,
-  onSendTestStreakAlert,
   onReplayOnboarding,
   onReplayTour,
 }: SettingsDialogProps) {
@@ -298,33 +292,6 @@ export function SettingsDialog({
             >
               {draftReminders.streakReminderEnabled ? "On" : "Off"}
             </button>
-          </div>
-
-          <div className="grid grid-cols-2 gap-2">
-            <Button
-              variant="secondary"
-              size="sm"
-              icon={<Send className="h-3.5 w-3.5" />}
-              onClick={() => {
-                feedbackTap();
-                onSendTestAlert();
-              }}
-              className="w-full"
-            >
-              Test Water Alert
-            </Button>
-            <Button
-              variant="secondary"
-              size="sm"
-              icon={<Flame className="h-3.5 w-3.5 text-[#EE7A5A]" />}
-              onClick={() => {
-                feedbackTap();
-                onSendTestStreakAlert?.();
-              }}
-              className="w-full"
-            >
-              Test Streak Alert
-            </Button>
           </div>
         </section>
 

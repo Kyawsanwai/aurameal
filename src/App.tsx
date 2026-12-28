@@ -2,7 +2,6 @@ import {
   AlertCircle,
   Check,
   Droplets,
-  Flame,
   Settings,
   Trash2,
   Undo2,
@@ -20,6 +19,7 @@ import {
   type SwipeableListItem,
 } from "@/components/motion/swipeable-list";
 import { Button } from "@/components/ui/button";
+import { AnimatedFlame } from "@/components/AnimatedFlame";
 import { EmptyBowlArt } from "@/components/EmptyBowlArt";
 import { FloatingDock, type DockTab } from "@/components/FloatingDock";
 import { GuidedTour } from "@/components/GuidedTour";
@@ -420,43 +420,6 @@ export default function App() {
     },
     [flashIsland, settings, targets.waterMl],
   );
-
-  const handleSendTestAlert = useCallback(async () => {
-    const outcome = await sendInstantAlert(
-      "Hydration Check",
-      "Time for 250 ml of water to keep bloat low.",
-    );
-    if (outcome === "sent_native") {
-      setAlertStatusNote("Test water notification sent to Android tray");
-      flashIsland("water", "Test alert sent");
-    } else if (outcome === "sent_web") {
-      setAlertStatusNote("Browser test notification sent");
-      flashIsland("water", "Test alert sent");
-    } else {
-      setAlertStatusNote("Shown in-app (native alerts fire on Android APK)");
-      flashIsland("water", "Drink 250 ml to stay de-bloated");
-    }
-  }, [flashIsland]);
-
-  const handleSendTestStreakAlert = useCallback(async () => {
-    const current = streakRef.current.currentStreak;
-    const title = current > 0 ? `Save your ${current}-day streak!` : "Start your SculptScan streak!";
-    const body =
-      current > 0
-        ? "Log a meal or 250 ml of water before midnight to protect your streak."
-        : "Scan a meal or drink 250 ml of water to ignite day 1.";
-    const outcome = await sendInstantAlert(title, body);
-    if (outcome === "sent_native") {
-      setAlertStatusNote("Test streak alert sent to Android tray");
-      flashIsland("streak", "Test streak alert sent");
-    } else if (outcome === "sent_web") {
-      setAlertStatusNote("Browser streak test alert sent");
-      flashIsland("streak", "Test streak alert sent");
-    } else {
-      setAlertStatusNote("Shown in-app (native alerts fire on Android APK)");
-      flashIsland("streak", title);
-    }
-  }, [flashIsland]);
 
   const handleOnboardingComplete = useCallback(
     (nextSettings: AppSettings, nextTargets: DailyTargets) => {
@@ -1027,8 +990,8 @@ export default function App() {
                 </div>
               </DynamicIslandView>
               <DynamicIslandView id="streak" className="px-4 py-2">
-                <div className="flex items-center gap-2 text-xs font-medium text-[#FFC278]">
-                  <Flame className="h-3.5 w-3.5 shrink-0 text-[#F58634]" />
+                <div className="flex items-center gap-2 whitespace-nowrap text-xs font-medium text-[#FFC278]">
+                  <AnimatedFlame size={15} active />
                   <span className="max-w-[220px] truncate">{islandBanner?.text}</span>
                 </div>
               </DynamicIslandView>
@@ -1212,8 +1175,6 @@ export default function App() {
         onAddWater={(ml) => void handleAddWater(ml)}
         onUndoWater={() => void handleUndoWater()}
         onUpdateReminders={(next) => void handleUpdateWaterReminders(next)}
-        onSendTestAlert={() => void handleSendTestAlert()}
-        onSendTestStreakAlert={() => void handleSendTestStreakAlert()}
         alertStatusNote={alertStatusNote}
       />
 
@@ -1301,8 +1262,6 @@ export default function App() {
         apiKeyHint={apiKeyHint}
         onSaveSettings={handleSaveSettings}
         onSaveTargets={handleSaveTargets}
-        onSendTestAlert={() => void handleSendTestAlert()}
-        onSendTestStreakAlert={() => void handleSendTestStreakAlert()}
         onReplayOnboarding={() => {
           setOnboardingStep(0);
           setReplayingOnboarding(true);

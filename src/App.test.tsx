@@ -274,7 +274,7 @@ describe("SculptScan pastel App shell with Water Counter & Alerts", () => {
     expect(await screen.findByTestId("guided-tour")).toBeInTheDocument();
   });
 
-  it("toggles Cal AI hero card, ignites streak on water log, toggles streak reminder, and sends test alerts", async () => {
+  it("toggles Cal AI hero card, ignites streak on water log, and toggles reminders without test buttons", async () => {
     const user = userEvent.setup();
     seedApp();
     render(<App />);
@@ -303,20 +303,12 @@ describe("SculptScan pastel App shell with Water Counter & Alerts", () => {
     });
     await user.click(within(waterDialog).getByRole("button", { name: /undo last/i }));
 
-    // Toggle reminders & streak reminder, then send both test alerts
+    // Toggle reminders & streak reminder (test alert buttons removed)
     await user.click(within(waterDialog).getByRole("button", { name: /toggle hydration reminders/i }));
     expect(mockSyncWaterReminders).toHaveBeenCalled();
     await user.click(within(waterDialog).getByRole("button", { name: /toggle streak reminder/i }));
-    await user.click(within(waterDialog).getByRole("button", { name: /test water alert/i }));
-    expect(mockSendInstantAlert).toHaveBeenCalledWith(
-      "Hydration Check",
-      expect.stringContaining("250 ml"),
-    );
-    await user.click(within(waterDialog).getByRole("button", { name: /test streak alert/i }));
-    expect(mockSendInstantAlert).toHaveBeenCalledWith(
-      expect.stringContaining("streak"),
-      expect.any(String),
-    );
+    expect(within(waterDialog).queryByRole("button", { name: /test water alert/i })).not.toBeInTheDocument();
+    expect(within(waterDialog).queryByRole("button", { name: /test streak alert/i })).not.toBeInTheDocument();
 
     // Hardware back closes WaterSheet cleanly
     act(() => {

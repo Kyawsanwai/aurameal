@@ -1,10 +1,11 @@
-import { AlertTriangle, Check, Droplets, Flame, ShieldCheck, Zap } from "lucide-react";
+import { AlertTriangle, Check, Droplets, ShieldCheck, Zap } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
 import { useState } from "react";
 import { NumberTicker } from "@/components/ui/number-ticker";
 import { feedbackSelect, feedbackTap } from "@/lib/feedback";
 import { formatWhole } from "@/lib/nutrition";
 import type { StreakStats } from "@/types/nutrition";
+import { AnimatedFlame } from "./AnimatedFlame";
 
 export interface HeroDayDot {
   dateKey: string;
@@ -246,15 +247,7 @@ export function SculptHero({
                   : "border-[#2B2320]/10 bg-[#FAF4EE] text-[#7D716B]"
             }`}
           >
-            <Flame
-              className={`h-3.5 w-3.5 shrink-0 ${
-                streakAtRisk
-                  ? "text-[#DC545B]"
-                  : hasStreak
-                    ? "fill-[#F58634] text-[#EE7A5A]"
-                    : "text-[#A0948E]"
-              }`}
-            />
+            <AnimatedFlame size={16} active={hasStreak} atRisk={streakAtRisk} />
             {streakAtRisk ? `Save ${currentStreak}d` : `${currentStreak}d`}
           </motion.span>
         </div>
@@ -330,13 +323,7 @@ export function SculptHero({
             />
           </svg>
           <span className="absolute flex h-10 w-10 items-center justify-center rounded-full bg-[#FAF4EE]">
-            <Flame
-              className={`h-5 w-5 ${
-                isOverCal
-                  ? "fill-[#DC545B] text-[#DC545B]"
-                  : "fill-[#2B2320] text-[#2B2320]"
-              }`}
-            />
+            <AnimatedFlame size={24} active atRisk={isOverCal} />
           </span>
         </div>
       </button>
