@@ -139,7 +139,7 @@ export async function syncStreakReminder(
       ? streak.loggedToday
         ? `Keep your ${streak.currentStreak}-day streak alive`
         : `Save your ${streak.currentStreak}-day streak!`
-      : "Start a fresh SculptScan streak";
+      : "Start a fresh AuraMeal streak";
   const body =
     streak.currentStreak > 0
       ? streak.loggedToday

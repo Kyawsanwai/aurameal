@@ -247,7 +247,7 @@ function seedApp(
   );
 }
 
-describe("SculptScan pastel App shell with Water Counter & Alerts", () => {
+describe("AuraMeal pastel App shell with Water Counter & Alerts", () => {
   it("transitions from 4-step pastel onboarding into guided tour and persists completion", async () => {
     const user = userEvent.setup();
     render(<App />);

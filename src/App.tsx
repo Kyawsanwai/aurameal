@@ -859,7 +859,7 @@ export default function App() {
   if (!hydrated) {
     return (
       <main className="flex h-[100dvh] items-center justify-center text-[#7D716B]">
-        <span className="text-sm font-medium">Loading SculptScan…</span>
+        <span className="text-sm font-medium">Loading AuraMeal…</span>
       </main>
     );
   }

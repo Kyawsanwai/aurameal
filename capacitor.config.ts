@@ -2,7 +2,7 @@ import type { CapacitorConfig } from "@capacitor/cli";
 
 const config: CapacitorConfig = {
   appId: "com.sculptscan.app",
-  appName: "SculptScan",
+  appName: "AuraMeal",
   webDir: "dist",
   android: {
     adjustMarginsForEdgeToEdge: "force",

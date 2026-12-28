@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="48" y1="32" x2="464" y2="480" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFF5EC"/>
+      <stop offset="52%" stop-color="#FCE8DF"/>
+      <stop offset="100%" stop-color="#E4F4FD"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="50%" cy="50%" r="42%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.96"/>
+      <stop offset="70%" stop-color="#FFF9F4" stop-opacity="0.65"/>
+      <stop offset="100%" stop-color="#FAF4EE" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="flameOuter" x1="256" y1="148" x2="256" y2="352" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFB45E"/>
+      <stop offset="52%" stop-color="#EE7A5A"/>
+      <stop offset="100%" stop-color="#D64F33"/>
+    </linearGradient>
+    <linearGradient id="flameInner" x1="256" y1="224" x2="256" y2="340" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFF5BD"/>
+      <stop offset="100%" stop-color="#FFC746"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Soft Pastel Morning Studio Squircle Canvas -->
+  <rect width="512" height="512" rx="118" fill="url(#bg)"/>
+  <circle cx="256" cy="256" r="196" fill="url(#glow)"/>
+
+  <!-- Subtle ring track -->
+  <circle cx="256" cy="256" r="154" stroke="#2B2320" stroke-opacity="0.09" stroke-width="30"/>
+
+  <!-- Primary Cocoa-Ink Aura Ring Arc (Calories) -->
+  <path
+    d="M 256 102 A 154 154 0 1 1 132 347"
+    stroke="#2B2320"
+    stroke-width="30"
+    stroke-linecap="round"
+  />
+
+  <!-- Sky Aqua Hydration Arc -->
+  <path
+    d="M 109 294 A 154 154 0 0 1 190 117"
+    stroke="#3BA3E8"
+    stroke-width="30"
+    stroke-linecap="round"
+  />
+
+  <!-- Inner soft cream medallion -->
+  <circle cx="256" cy="256" r="110" fill="#FFFDFB" fill-opacity="0.88"/>
+
+  <!-- Central AuraMeal Flame Mark -->
+  <path
+    d="M262 152 C262 152 326 204 326 268 C326 314 295 349 256 349 C217 349 186 314 186 268 C186 237 203 213 219 197 C219 197 216 225 235 233 C231 199 248 171 262 152 Z"
+    fill="url(#flameOuter)"
+  />
+  <path
+    d="M258 232 C258 232 293 261 293 294 C293 319 276 337 256 337 C236 337 219 319 219 294 C219 272 238 252 258 232 Z"
+    fill="url(#flameInner)"
+  />
+</svg>

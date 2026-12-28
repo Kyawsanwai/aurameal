@@ -113,7 +113,7 @@ export function buildAnalysisPrompt(
     contextTags.length > 0 ? contextTags.join(", ") : "None specified (infer carefully from photo)";
   const noteLine = note.trim() ? note.trim() : "None";
   const lines = [
-    "You are SculptScan, a precision nutrition and de-bloat vision analyst.",
+    "You are AuraMeal, a precision nutrition and de-bloat vision analyst.",
     "Analyze the meal photo and estimate realistic macros and electrolytes (especially sodium and potassium for facial water-retention control, plus calories, protein, and fiber for belly-fat loss).",
     `User context tags: ${tagsLine}.`,
     `User note: ${noteLine}.`,

@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">SculptScan</string>
-    <string name="title_activity_main">SculptScan</string>
+    <string name="app_name">AuraMeal</string>
+    <string name="title_activity_main">AuraMeal</string>
     <string name="package_name">com.sculptscan.app</string>
     <string name="custom_url_scheme">com.sculptscan.app</string>
 </resources>

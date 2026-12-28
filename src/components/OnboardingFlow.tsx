@@ -159,7 +159,7 @@ export function OnboardingFlow({
           <div className="flex items-center gap-2">
             <Sparkles className="h-4 w-4 text-[#EE7A5A]" />
             <span className="text-[15px] font-semibold tracking-[-0.02em] text-[#2B2320]">
-              SculptScan
+              AuraMeal
             </span>
           </div>
           <span className="text-xs font-medium text-[#7D716B] tabular-nums">
@@ -210,7 +210,7 @@ export function OnboardingFlow({
                 <SculptHero variant="onboarding" />
               </div>
               <h1 className="text-[32px] font-semibold leading-[1.06] tracking-[-0.03em] text-[#2B2320]">
-                SculptScan
+                AuraMeal
               </h1>
               <p className="mt-2.5 max-w-[270px] text-[15px] font-medium leading-[1.4] text-[#7D716B]">
                 De-bloat & hydrate — tuned to your body.
