@@ -27,6 +27,15 @@ const mockSyncStreakReminder = vi.fn(
     status: "web_fallback",
   }),
 );
+const mockGetAlertDiagnostics = vi.fn(
+  async (): Promise<import("./lib/notifications").AlertDiagnostics> => ({
+    notifications: "granted",
+    exactAlarm: "granted",
+  }),
+);
+const mockOpenExactAlarmSettings = vi.fn(
+  async (): Promise<"granted" | "denied" | "unsupported"> => "granted",
+);
 let latestBackHandler: (() => boolean) | null = null;
 let latestResumeHandler: (() => void) | null = null;
 
@@ -114,6 +123,8 @@ vi.mock("./lib/notifications", async () => {
   const actual = await vi.importActual<typeof import("./lib/notifications")>("./lib/notifications");
   return {
     ...actual,
+    getAlertDiagnostics: () => mockGetAlertDiagnostics(),
+    openExactAlarmSettings: () => mockOpenExactAlarmSettings(),
     sendInstantAlert: (...args: Parameters<typeof actual.sendInstantAlert>) =>
       mockSendInstantAlert(...args),
     syncWaterReminders: (...args: Parameters<typeof actual.syncWaterReminders>) =>
@@ -219,6 +230,11 @@ beforeEach(() => {
   mockSendInstantAlert.mockReset().mockResolvedValue("in_app_only");
   mockSyncWaterReminders.mockReset().mockResolvedValue({ status: "web_fallback", count: 7 });
   mockSyncStreakReminder.mockReset().mockResolvedValue({ status: "web_fallback" });
+  mockGetAlertDiagnostics.mockReset().mockResolvedValue({
+    notifications: "granted",
+    exactAlarm: "granted",
+  });
+  mockOpenExactAlarmSettings.mockReset().mockResolvedValue("granted");
   latestBackHandler = null;
   latestResumeHandler = null;
   if (!HTMLDialogElement.prototype.showModal) {
@@ -257,7 +273,7 @@ describe("AuraMeal pastel App shell with Water Counter & Alerts", () => {
     const user = userEvent.setup();
     render(<App />);
 
-    await screen.findByText(/De-bloat & hydrate/i);
+    await screen.findByText(/Track calories, sodium, and water from one meal photo/i);
     await user.click(screen.getByRole("button", { name: /continue/i }));
     await user.click(screen.getByRole("button", { name: /continue/i }));
     await user.click(screen.getByRole("button", { name: /continue/i }));

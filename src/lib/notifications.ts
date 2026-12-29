@@ -3,10 +3,19 @@ import { LocalNotifications } from "@capacitor/local-notifications";
 import type { StreakStats, WaterReminderSettings } from "../types/nutrition";
 import { clampWaterReminders } from "./nutrition";
 
-export const HYDRATION_CHANNEL_ID = "sculptscan-hydration";
+export const HYDRATION_CHANNEL_ID = "aurameal-alerts-v2";
 export const STREAK_REMINDER_ID = 1099;
 const REMINDER_ID_BASE = 1000;
 const REMINDER_SLOT_COUNT = 24;
+const SMALL_ICON = "ic_stat_aurameal";
+const ICON_COLOR = "#D95D39";
+
+let pendingPermissionRequest: Promise<"granted" | "denied" | "unsupported"> | null = null;
+
+export interface AlertDiagnostics {
+  notifications: "granted" | "denied" | "prompt" | "unsupported";
+  exactAlarm: "granted" | "denied" | "unsupported";
+}
 
 export function computeReminderHours(config: WaterReminderSettings): number[] {
   const c = clampWaterReminders(config);
@@ -22,17 +31,68 @@ export async function ensureHydrationChannel(): Promise<void> {
   try {
     await LocalNotifications.createChannel({
       id: HYDRATION_CHANNEL_ID,
-      name: "Hydration & De-Bloat Alerts",
-      description: "Scheduled water reminders and high-sodium de-bloat alerts",
-      importance: 4,
+      name: "AuraMeal Alerts & Reminders",
+      description: "Scheduled water reminders, streak reminders, and high-sodium alerts",
+      importance: 5,
+      visibility: 1,
       vibration: true,
+      lights: true,
+      lightColor: ICON_COLOR,
     });
   } catch {
     // Non-fatal on older Android APIs or web mocks.
   }
 }
 
-export async function requestAlertPermission(): Promise<"granted" | "denied" | "unsupported"> {
+export async function getAlertDiagnostics(): Promise<AlertDiagnostics> {
+  if (Capacitor.isNativePlatform()) {
+    let notifications: AlertDiagnostics["notifications"] = "prompt";
+    let exactAlarm: AlertDiagnostics["exactAlarm"] = "unsupported";
+    try {
+      const perm = await LocalNotifications.checkPermissions();
+      if (perm.display === "granted") notifications = "granted";
+      else if (perm.display === "denied") notifications = "denied";
+      else notifications = "prompt";
+    } catch {
+      notifications = "denied";
+    }
+    try {
+      if (typeof LocalNotifications.checkExactNotificationSetting === "function") {
+        const exact = await LocalNotifications.checkExactNotificationSetting();
+        exactAlarm = exact.exact_alarm === "granted" ? "granted" : "denied";
+      }
+    } catch {
+      exactAlarm = "unsupported";
+    }
+    return { notifications, exactAlarm };
+  }
+
+  if (typeof Notification === "undefined") {
+    return { notifications: "unsupported", exactAlarm: "unsupported" };
+  }
+  const notifications =
+    Notification.permission === "granted"
+      ? "granted"
+      : Notification.permission === "denied"
+        ? "denied"
+        : "prompt";
+  return { notifications, exactAlarm: "unsupported" };
+}
+
+export async function openExactAlarmSettings(): Promise<"granted" | "denied" | "unsupported"> {
+  if (!Capacitor.isNativePlatform()) return "unsupported";
+  try {
+    if (typeof LocalNotifications.changeExactNotificationSetting === "function") {
+      const res = await LocalNotifications.changeExactNotificationSetting();
+      return res.exact_alarm === "granted" ? "granted" : "denied";
+    }
+  } catch {
+    return "denied";
+  }
+  return "unsupported";
+}
+
+async function requestAlertPermissionInternal(): Promise<"granted" | "denied" | "unsupported"> {
   if (Capacitor.isNativePlatform()) {
     try {
       const current = await LocalNotifications.checkPermissions();
@@ -53,6 +113,16 @@ export async function requestAlertPermission(): Promise<"granted" | "denied" | "
   } catch {
     return "denied";
   }
+}
+
+export function requestAlertPermission(): Promise<"granted" | "denied" | "unsupported"> {
+  // Serialize concurrent permission prompts so Android ActivityResultLauncher never collides.
+  if (!pendingPermissionRequest) {
+    pendingPermissionRequest = requestAlertPermissionInternal().finally(() => {
+      pendingPermissionRequest = null;
+    });
+  }
+  return pendingPermissionRequest;
 }
 
 export async function syncWaterReminders(
@@ -93,12 +163,15 @@ export async function syncWaterReminders(
   await LocalNotifications.schedule({
     notifications: hours.map((hour, idx) => ({
       id: REMINDER_ID_BASE + idx,
-      title: "Time to hydrate",
-      body: `Drink ${sipMl} ml of water toward your ${targetL} L de-bloat goal.`,
+      title: "Time to drink water",
+      body: `Drink ${sipMl} ml toward your ${targetL} L daily goal.`,
       channelId: HYDRATION_CHANNEL_ID,
+      smallIcon: SMALL_ICON,
+      iconColor: ICON_COLOR,
       schedule: {
         on: { hour, minute: 0 },
         repeats: true,
+        allowWhileIdle: true,
       },
     })),
   });
@@ -137,15 +210,15 @@ export async function syncStreakReminder(
   const title =
     streak.currentStreak > 0
       ? streak.loggedToday
-        ? `Keep your ${streak.currentStreak}-day streak alive`
-        : `Save your ${streak.currentStreak}-day streak!`
-      : "Start a fresh AuraMeal streak";
+        ? `Keep your ${streak.currentStreak}-day streak going`
+        : `Save your ${streak.currentStreak}-day streak`
+      : "Start an AuraMeal streak";
   const body =
     streak.currentStreak > 0
       ? streak.loggedToday
-        ? `Scan a meal or drink 250 ml of water to hit day ${streak.currentStreak + 1}.`
-        : "Log a meal or 250 ml of water before midnight to protect your streak."
-      : "Scan one meal or log 250 ml of water to ignite day 1.";
+        ? `Log a meal or 250 ml of water to reach day ${streak.currentStreak + 1}.`
+        : "Log a meal or 250 ml of water before midnight to keep your streak."
+      : "Scan one meal or log 250 ml of water to start day 1.";
 
   if (streak.loggedToday) {
     const tomorrow = new Date();
@@ -158,7 +231,12 @@ export async function syncStreakReminder(
           title,
           body,
           channelId: HYDRATION_CHANNEL_ID,
-          schedule: { at: tomorrow },
+          smallIcon: SMALL_ICON,
+          iconColor: ICON_COLOR,
+          schedule: {
+            at: tomorrow,
+            allowWhileIdle: true,
+          },
         },
       ],
     });
@@ -170,9 +248,12 @@ export async function syncStreakReminder(
           title,
           body,
           channelId: HYDRATION_CHANNEL_ID,
+          smallIcon: SMALL_ICON,
+          iconColor: ICON_COLOR,
           schedule: {
             on: { hour: clean.streakReminderHour, minute: 0 },
             repeats: true,
+            allowWhileIdle: true,
           },
         },
       ],
@@ -180,6 +261,19 @@ export async function syncStreakReminder(
   }
 
   return { status: "scheduled" };
+}
+
+export async function syncAllReminders(
+  config: WaterReminderSettings,
+  waterTargetMl: number,
+  streak: StreakStats,
+): Promise<{
+  water: { status: "scheduled" | "disabled" | "denied" | "web_fallback"; count: number };
+  streak: { status: "scheduled" | "disabled" | "denied" | "web_fallback" };
+}> {
+  const water = await syncWaterReminders(config, waterTargetMl);
+  const streakResult = await syncStreakReminder(config, streak);
+  return { water, streak: streakResult };
 }
 
 export async function sendInstantAlert(
@@ -191,6 +285,7 @@ export async function sendInstantAlert(
     if (permission !== "granted") return "in_app_only";
     await ensureHydrationChannel();
     try {
+      // Omit `schedule` so LocalNotificationManager calls notificationManager.notify() immediately.
       await LocalNotifications.schedule({
         notifications: [
           {
@@ -198,7 +293,8 @@ export async function sendInstantAlert(
             title,
             body,
             channelId: HYDRATION_CHANNEL_ID,
-            schedule: { at: new Date(Date.now() + 1000) },
+            smallIcon: SMALL_ICON,
+            iconColor: ICON_COLOR,
           },
         ],
       });

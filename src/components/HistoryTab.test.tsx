@@ -89,11 +89,11 @@ describe("HistoryTab 7-day reviewer with animated LineChart", () => {
 
     // Switch metric to Na:K
     await user.click(screen.getByRole("radio", { name: /Na:K/i }));
-    expect(screen.getByText(/Ideal < 0.6/i)).toBeInTheDocument();
+    expect(screen.getByText(/Target under 0.6/i)).toBeInTheDocument();
 
     // Switch metric to Water
     await user.click(screen.getByRole("radio", { name: /Water/i }));
-    expect(screen.getByText(/Goal 2.5L/i)).toBeInTheDocument();
+    expect(screen.getByText(/Goal 2.5 L/i)).toBeInTheDocument();
     expect(screen.getByRole("region", { name: /Water trend/i })).toBeInTheDocument();
 
     // Trigger Review Meals sheet

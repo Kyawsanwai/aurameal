@@ -34,7 +34,7 @@ export async function configureStatusBar(): Promise<void> {
   if (!Capacitor.isNativePlatform()) return;
   try {
     await StatusBar.setStyle({ style: Style.Light });
-    await StatusBar.setBackgroundColor({ color: "#FAF4EE" });
+    await StatusBar.setBackgroundColor({ color: "#F6F3EE" });
   } catch {
     // Ignore status bar styling errors on unsupported platforms.
   }

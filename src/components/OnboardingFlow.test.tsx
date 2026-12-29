@@ -60,10 +60,10 @@ describe("SculptHero and 4-step pastel OnboardingFlow", () => {
     const { container } = render(<OnboardingHarness onComplete={onComplete} />);
     expect(container.firstElementChild?.className).toContain("overflow-hidden");
 
-    // Step 1: Welcome + cute SculptHero
+    // Step 1: Welcome + SculptHero
     expect(screen.getByText(/Step 1 of 4/i)).toBeInTheDocument();
     expect(screen.getByTestId("sculpt-hero")).toBeInTheDocument();
-    expect(screen.getByText(/Hydration Alerts/i)).toBeInTheDocument();
+    expect(screen.getByText(/Track calories, sodium, and water/i)).toBeInTheDocument();
 
     // Advance to Step 2: Your body
     await user.click(screen.getByRole("button", { name: /continue/i }));
@@ -90,7 +90,7 @@ describe("SculptHero and 4-step pastel OnboardingFlow", () => {
     await user.click(screen.getByRole("button", { name: /continue/i }));
     await user.click(await screen.findByRole("radio", { name: "Light" }));
     await user.click(screen.getByRole("radio", { name: /lean cut/i }));
-    expect(screen.getByText(/Your custom plan/i)).toBeInTheDocument();
+    expect(screen.getByText(/Your daily plan/i)).toBeInTheDocument();
     expect(screen.getByText(/Water goal/i)).toBeInTheDocument();
 
     // Open Fine-tune sheet, override calories to 1600 and water goal to 2700
@@ -118,7 +118,7 @@ describe("SculptHero and 4-step pastel OnboardingFlow", () => {
 
     expect(onComplete).toHaveBeenCalledTimes(1);
     expect(onComplete).toHaveBeenCalledWith(
-      {
+      expect.objectContaining({
         apiKey: "",
         model: "gemini-3-flash-preview",
         onboardingCompleted: true,
@@ -142,7 +142,7 @@ describe("SculptHero and 4-step pastel OnboardingFlow", () => {
           streakReminderEnabled: true,
           streakReminderHour: 20,
         },
-      },
+      }),
       {
         calories: 1600,
         protein: 120,

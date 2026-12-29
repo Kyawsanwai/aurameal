@@ -1,4 +1,4 @@
-import { ChevronRight, Droplets, Sparkles, UtensilsCrossed } from "lucide-react";
+import { ChevronRight, Droplets, UtensilsCrossed } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
 import { useMemo } from "react";
 import {
@@ -7,7 +7,6 @@ import {
   DonutChartPlot,
   type DonutSegment,
 } from "@/components/charts/donut-chart";
-import { Badge } from "@/components/ui/badge";
 import { feedbackTap } from "@/lib/feedback";
 import {
   computeDailyTotals,
@@ -32,7 +31,7 @@ export interface TodayTabProps {
   onGoToScan: () => void;
 }
 
-function BentoMetric({
+function LedgerCell({
   label,
   value,
   target,
@@ -40,8 +39,6 @@ function BentoMetric({
   barColor,
   trackColor,
   valueClass,
-  delay = 0,
-  reduce,
 }: {
   label: string;
   value: number;
@@ -50,54 +47,37 @@ function BentoMetric({
   barColor: string;
   trackColor: string;
   valueClass?: string;
-  delay?: number;
-  reduce: boolean;
 }) {
   const ratio = target > 0 ? Math.min(1, Math.max(0, value / target)) : 0;
   return (
-    <motion.div
-      initial={
-        reduce
-          ? { opacity: 1 }
-          : { opacity: 0, transform: "translateY(6px)" }
-      }
-      animate={{ opacity: 1, transform: "translateY(0px)" }}
-      transition={{
-        duration: reduce ? 0 : 0.2,
-        delay: reduce ? 0 : delay,
-        ease: [0.23, 1, 0.32, 1],
-      }}
-      className="ios-card flex flex-col justify-between rounded-[20px] p-3"
-    >
+    <div className="flex flex-col justify-between p-3.5">
       <div className="flex items-baseline justify-between gap-1">
-        <span className="text-[11px] font-medium text-[#7D716B]">{label}</span>
-        <span className={`text-[10px] font-medium tabular-nums ${valueClass ?? "text-[#7D716B]"}`}>
+        <span className="text-[12px] font-medium text-[#5C554F]">{label}</span>
+        <span className="text-[11px] font-normal text-[#787068] tabular-nums">
           /{formatWhole(target)}
         </span>
       </div>
-      <p className={`mt-1 text-[19px] font-semibold leading-tight tracking-[-0.03em] tabular-nums ${valueClass ?? "text-[#2B2320]"}`}>
+      <p
+        className={`mt-1 text-[20px] font-semibold leading-tight tracking-[-0.03em] tabular-nums ${valueClass ?? "text-[#181512]"}`}
+      >
         {formatWhole(value)}
-        <span className="ml-1 text-[11px] font-normal tracking-normal text-[#7D716B]">
+        <span className="ml-1 text-[11.5px] font-normal tracking-normal text-[#787068]">
           {unit}
         </span>
       </p>
       <div
-        className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full"
+        className="mt-2 h-1.5 w-full overflow-hidden rounded-full"
         style={{ backgroundColor: trackColor }}
       >
-        <motion.div
-          initial={false}
-          animate={{ scaleX: ratio }}
-          transition={
-            reduce
-              ? { duration: 0 }
-              : { type: "spring", duration: 0.45, bounce: 0 }
-          }
-          style={{ transformOrigin: "left center", backgroundColor: barColor }}
-          className="h-full w-full rounded-full"
+        <div
+          style={{
+            width: `${Math.round(ratio * 100)}%`,
+            backgroundColor: barColor,
+          }}
+          className="h-full rounded-full transition-[width] duration-300 ease-out"
         />
       </div>
-    </motion.div>
+    </div>
   );
 }
 
@@ -127,95 +107,84 @@ export function TodayTab({
   const segments: DonutSegment[] =
     split.totalKcal > 0
       ? [
-          { id: "protein", name: "Protein", color: "#8E6CE8", value: split.proteinKcal },
-          { id: "carbs", name: "Carbs", color: "#3CA36D", value: split.carbsKcal },
-          { id: "fat", name: "Fat", color: "#D98824", value: split.fatKcal },
+          { id: "protein", name: "Protein", color: "#2D3640", value: split.proteinKcal },
+          { id: "carbs", name: "Carbs", color: "#3F7D58", value: split.carbsKcal },
+          { id: "fat", name: "Fat", color: "#B5721E", value: split.fatKcal },
         ]
-      : [{ id: "empty", name: "No logs", color: "rgba(43,35,32,0.09)", value: 1 }];
+      : [{ id: "empty", name: "No logs", color: "rgba(24,21,18,0.09)", value: 1 }];
 
   const latestMeal = meals[0] ?? null;
+
+  const naKToneColor =
+    naK.tone === "good"
+      ? "text-[#2E6B47]"
+      : naK.tone === "warning"
+        ? "text-[#9A5E14]"
+        : naK.tone === "danger"
+          ? "text-[#C43E3E]"
+          : "text-[#5C554F]";
 
   return (
     <div className="mx-auto flex h-full min-h-0 w-full max-w-md flex-1 flex-col justify-between gap-2.5 overflow-hidden px-4 pb-5 pt-1">
       {/* Header */}
       <div className="flex shrink-0 items-center justify-between gap-2">
         <div className="min-w-0">
-          <h1 className="text-[26px] font-semibold leading-tight tracking-[-0.03em] text-[#2B2320]">
+          <h1 className="text-[24px] font-semibold leading-tight tracking-[-0.025em] text-[#181512]">
             Today
           </h1>
-          <p className="text-xs font-medium text-[#7D716B]">{dateLabel}</p>
+          <p className="text-[12.5px] font-normal text-[#5C554F] tabular-nums">
+            {dateLabel} · <span className={`font-medium ${naKToneColor}`}>Na:K {naK.label}</span>
+          </p>
         </div>
 
         <div className="flex shrink-0 items-center gap-1.5">
           {streak && streak.currentStreak > 0 && (
-            <motion.span
+            <span
               data-testid="today-streak-badge"
-              initial={false}
-              animate={
-                streak.streakAtRisk && !reduce
-                  ? { scale: [1, 1.06, 1] }
-                  : { scale: 1 }
-              }
-              transition={{ duration: 1.5, repeat: Infinity, ease: "easeInOut" }}
-              className={`inline-flex items-center gap-0.5 whitespace-nowrap rounded-full border px-2 py-1 text-[11px] font-bold tabular-nums ${
+              className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full border px-2.5 py-1 text-[12px] font-semibold tabular-nums ${
                 streak.streakAtRisk
-                  ? "border-[#F59EA3] bg-[#FFE8EA] text-[#B42F36]"
-                  : "border-[#F5C58A] bg-[#FFF2DF] text-[#B85E0A]"
+                  ? "border-[#C43E3E]/30 bg-[#F9E4E4] text-[#9E2B2B]"
+                  : "border-[#D95D39]/25 bg-[#FBF0EC] text-[#B04425]"
               }`}
             >
               <AnimatedFlame size={14} active atRisk={streak.streakAtRisk} />
               {streak.currentStreak}
-            </motion.span>
+            </span>
           )}
-          <Badge
-            tone={
-              naK.tone === "good"
-                ? "success"
-                : naK.tone === "warning"
-                  ? "warning"
-                  : naK.tone === "danger"
-                    ? "danger"
-                    : "neutral"
-            }
-            size="sm"
-            dot
-          >
-            Na:K {naK.label}
-          </Badge>
           <button
             type="button"
             onClick={() => {
               feedbackTap();
               onOpenMealsSheet();
             }}
-            className="ios-press ios-glass inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-1.5 text-xs font-semibold text-[#2B2320] tabular-nums"
+            className="ios-press ios-glass inline-flex items-center gap-1 whitespace-nowrap rounded-full px-3 py-1.5 text-[12.5px] font-medium text-[#181512] tabular-nums"
           >
             Meals ({meals.length})
-            <ChevronRight className="h-3.5 w-3.5 text-[#7D716B]" />
+            <ChevronRight className="h-3.5 w-3.5 text-[#5C554F]" />
           </button>
         </div>
       </div>
 
-      {/* Horizontal Donut Card */}
-      <div className="ios-card flex min-h-0 flex-1 items-center rounded-[24px] px-4 py-3">
+      {/* Macro Split Card */}
+      <div className="ios-card flex shrink-0 items-center rounded-[22px] px-4 py-4">
         <DonutChart
           segments={segments}
-          thickness={16}
+          thickness={14}
           gap={4}
           label="Macro calorie split"
           formatValue={(val) => `${Math.round(split.totalKcal > 0 ? val : 0)}`}
         >
           <div className="flex w-full items-center gap-4">
-            <DonutChartPlot className="w-[128px] shrink-0">
+            <DonutChartPlot className="w-[122px] shrink-0">
               <DonutChartCenter>
                 {(segment) => (
                   <div className="text-center tabular-nums">
-                    <p className="text-[24px] font-semibold leading-none tracking-[-0.04em] text-[#2B2320]">
+                    <p className="text-[24px] font-semibold leading-none tracking-[-0.04em] text-[#181512]">
                       {formatWhole(
                         segment && segment.id !== "empty" ? segment.value : totals.calories,
                       )}
                     </p>
-                    <p className="mt-1 text-[10px] font-medium text-[#7D716B]">
+                    <p className="mt-1 text-[11px] font-medium text-[#5C554F]">
                       {segment && segment.id !== "empty" ? segment.name : "kcal today"}
                     </p>
                   </div>
@@ -223,31 +192,31 @@ export function TodayTab({
               </DonutChartCenter>
             </DonutChartPlot>
 
-            <div className="min-w-0 flex-1 space-y-2.5 tabular-nums">
-              <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 text-xs text-[#7D716B]">
-                  <span className="h-2.5 w-2.5 rounded-full bg-[#8E6CE8]" />
+            <div className="min-w-0 flex-1 divide-y divide-[#181512]/7 tabular-nums">
+              <div className="flex items-center justify-between gap-2 py-1.5 first:pt-0">
+                <span className="inline-flex items-center gap-2 text-[13px] text-[#5C554F]">
+                  <span className="h-2.5 w-2.5 rounded-full bg-[#2D3640]" />
                   Protein
                 </span>
-                <span className="text-xs font-semibold text-[#2B2320]">
+                <span className="text-[13px] font-semibold text-[#181512]">
                   {formatGram(totals.protein)}g
                 </span>
               </div>
-              <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 text-xs text-[#7D716B]">
-                  <span className="h-2.5 w-2.5 rounded-full bg-[#3CA36D]" />
+              <div className="flex items-center justify-between gap-2 py-1.5">
+                <span className="inline-flex items-center gap-2 text-[13px] text-[#5C554F]">
+                  <span className="h-2.5 w-2.5 rounded-full bg-[#3F7D58]" />
                   Carbs
                 </span>
-                <span className="text-xs font-semibold text-[#2B2320]">
+                <span className="text-[13px] font-semibold text-[#181512]">
                   {formatGram(totals.carbs)}g
                 </span>
               </div>
-              <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 text-xs text-[#7D716B]">
-                  <span className="h-2.5 w-2.5 rounded-full bg-[#D98824]" />
+              <div className="flex items-center justify-between gap-2 py-1.5 last:pb-0">
+                <span className="inline-flex items-center gap-2 text-[13px] text-[#5C554F]">
+                  <span className="h-2.5 w-2.5 rounded-full bg-[#B5721E]" />
                   Fat
                 </span>
-                <span className="text-xs font-semibold text-[#2B2320]">
+                <span className="text-[13px] font-semibold text-[#181512]">
                   {formatGram(totals.fat)}g
                 </span>
               </div>
@@ -256,8 +225,8 @@ export function TodayTab({
         </DonutChart>
       </div>
 
-      {/* Interactive Sky Aqua Water Counter Strip */}
-      <div className="ios-card flex shrink-0 items-center gap-2.5 rounded-[20px] px-3.5 py-2.5">
+      {/* Hydration Row */}
+      <div className="ios-card flex shrink-0 items-center gap-3 rounded-[18px] px-3.5 py-2.5">
         <button
           type="button"
           onClick={() => {
@@ -266,27 +235,27 @@ export function TodayTab({
           }}
           className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
         >
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#B7E2FC] bg-[#E2F4FF] text-[#3BA3E8]">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#E1EEF6] text-[#2577A8]">
             <Droplets className="h-4 w-4" />
           </span>
           <div className="min-w-0 flex-1">
             <div className="flex items-baseline justify-between gap-1 tabular-nums">
-              <span className="text-xs font-semibold text-[#2B2320]">Water</span>
-              <span className="text-[11px] font-medium text-[#7D716B]">
+              <span className="text-[13px] font-semibold text-[#181512]">Water</span>
+              <span className="text-[12px] font-normal text-[#5C554F]">
                 {waterMl.toLocaleString("en-US")} / {targets.waterMl.toLocaleString("en-US")} ml
               </span>
             </div>
-            <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-[#E2F4FF]">
+            <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-[#E1EEF6]">
               <motion.div
                 initial={false}
                 animate={{ scaleX: waterRatio }}
                 transition={
                   reduce
                     ? { duration: 0 }
-                    : { type: "spring", duration: 0.45, bounce: 0 }
+                    : { type: "spring", duration: 0.4, bounce: 0 }
                 }
                 style={{ transformOrigin: "left center" }}
-                className="h-full w-full rounded-full bg-[#3BA3E8]"
+                className="h-full w-full rounded-full bg-[#2577A8]"
               />
             </div>
           </div>
@@ -296,76 +265,68 @@ export function TodayTab({
           type="button"
           aria-label="Add 250 ml water"
           onClick={() => onAddWater(250)}
-          className="ios-press shrink-0 rounded-full border border-[#B7E2FC] bg-[#E2F4FF] px-3 py-1.5 text-[11px] font-semibold text-[#1D6FA8] tabular-nums"
+          className="ios-press shrink-0 rounded-full border border-[#181512]/12 bg-[#F6F3EE] px-3 py-1.5 text-[12px] font-medium text-[#181512] tabular-nums"
         >
           +250 ml
         </button>
       </div>
 
-      {/* 2x2 Spring Bento Grid */}
-      <div className="grid shrink-0 grid-cols-2 gap-2">
-        <BentoMetric
+      {/* Unified 2x2 Divided Metric Ledger */}
+      <div className="ios-card grid shrink-0 grid-cols-2 divide-x divide-y divide-[#181512]/8 overflow-hidden rounded-[20px]">
+        <LedgerCell
           label="Calories"
           value={totals.calories}
           target={targets.calories}
           unit="kcal"
-          barColor="#EE7A5A"
-          trackColor="#FFEAE2"
-          delay={0}
-          reduce={reduce}
+          barColor="#D95D39"
+          trackColor="#F4E5DF"
         />
-        <BentoMetric
+        <LedgerCell
           label="Protein"
           value={totals.protein}
           target={targets.protein}
           unit="g"
-          barColor="#8E6CE8"
-          trackColor="#EFE9FF"
-          delay={0.03}
-          reduce={reduce}
+          barColor="#2D3640"
+          trackColor="#E6E9EC"
         />
-        <BentoMetric
-          label="Sodium Cap"
+        <LedgerCell
+          label="Sodium cap"
           value={totals.sodium}
           target={targets.sodium}
           unit="mg"
           barColor={
             sodiumStatus === "exceeded"
-              ? "#DC545B"
+              ? "#C43E3E"
               : sodiumStatus === "warning"
-                ? "#D98824"
-                : "#3CA36D"
+                ? "#B5721E"
+                : "#3F7D58"
           }
           trackColor={
             sodiumStatus === "exceeded"
-              ? "#FFE8EA"
+              ? "#F9E4E4"
               : sodiumStatus === "warning"
-                ? "#FFF2DC"
-                : "#E3F6EC"
+                ? "#F6EBD8"
+                : "#E3F0E8"
           }
           valueClass={
             sodiumStatus === "exceeded"
-              ? "text-[#DC545B]"
+              ? "text-[#C43E3E]"
               : sodiumStatus === "warning"
-                ? "text-[#B26A10]"
+                ? "text-[#9A5E14]"
                 : undefined
           }
-          delay={0.06}
-          reduce={reduce}
         />
-        <BentoMetric
+        <LedgerCell
           label="Potassium"
           value={totals.potassium}
           target={targets.potassium}
           unit="mg"
-          barColor="#3CA36D"
-          trackColor="#E3F6EC"
-          delay={0.09}
-          reduce={reduce}
+          barColor="#3F7D58"
+          trackColor="#E3F0E8"
         />
       </div>
 
-      {/* Bottom Quick-Access Meal Pill */}
+      {/* Bottom Quick-Access Meal Row */}
       {latestMeal ? (
         <button
           type="button"
@@ -373,29 +334,29 @@ export function TodayTab({
             feedbackTap();
             onOpenMealsSheet();
           }}
-          className="ios-press ios-card flex shrink-0 items-center gap-3 rounded-[20px] p-2.5 text-left"
+          className="ios-press ios-card flex shrink-0 items-center gap-3 rounded-[18px] p-2.5 text-left"
         >
           {latestMeal.thumbnailDataUrl ? (
             <img
               src={latestMeal.thumbnailDataUrl}
               alt={latestMeal.mealName}
-              className="h-11 w-11 shrink-0 rounded-xl border border-[#2B2320]/10 object-cover"
+              className="h-11 w-11 shrink-0 rounded-xl border border-[#181512]/10 object-cover"
             />
           ) : (
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#FFEAE2] text-[#EE7A5A]">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#EFEAE2] text-[#181512]">
               <UtensilsCrossed className="h-4 w-4" />
             </div>
           )}
           <div className="min-w-0 flex-1">
-            <p className="truncate text-[13px] font-semibold text-[#2B2320]">
+            <p className="truncate text-[13.5px] font-semibold text-[#181512]">
               {latestMeal.mealName}
             </p>
-            <p className="text-[11px] text-[#7D716B] tabular-nums">
+            <p className="text-[12px] text-[#5C554F] tabular-nums">
               {formatWhole(latestMeal.totals.calories)} kcal · Na{" "}
-              {formatWhole(latestMeal.totals.sodium)}mg
+              {formatWhole(latestMeal.totals.sodium)} mg
             </p>
           </div>
-          <span className="inline-flex shrink-0 items-center gap-0.5 pr-1 text-xs font-semibold text-[#EE7A5A]">
+          <span className="inline-flex shrink-0 items-center gap-0.5 pr-1 text-[12.5px] font-medium text-[#D95D39]">
             View all
             <ChevronRight className="h-3.5 w-3.5" />
           </span>
@@ -407,19 +368,18 @@ export function TodayTab({
             feedbackTap();
             onGoToScan();
           }}
-          className="ios-press ios-card flex shrink-0 items-center gap-3 rounded-[20px] p-2.5 text-left"
+          className="ios-press ios-card flex shrink-0 items-center gap-3 rounded-[18px] p-2.5 text-left"
         >
-          <EmptyBowlArt size={44} className="shrink-0" />
+          <EmptyBowlArt size={42} className="shrink-0" />
           <div className="min-w-0 flex-1">
-            <p className="truncate text-[13px] font-semibold text-[#2B2320]">
+            <p className="truncate text-[13.5px] font-semibold text-[#181512]">
               Scan your first meal
             </p>
-            <p className="text-[11px] text-[#7D716B]">
-              Snap a photo to track macros & bloat
+            <p className="text-[12px] text-[#5C554F]">
+              Log a photo to see macros and sodium
             </p>
           </div>
-          <span className="inline-flex h-8 shrink-0 items-center gap-1 rounded-full bg-[#2B2320] px-3 text-xs font-semibold text-[#FFFDFB]">
-            <Sparkles className="h-3.5 w-3.5 text-[#FFB093]" />
+          <span className="inline-flex h-8 shrink-0 items-center rounded-full bg-[#181512] px-3.5 text-[12px] font-medium text-[#FAF8F5]">
             Scan
           </span>
         </button>

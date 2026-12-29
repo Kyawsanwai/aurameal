@@ -158,7 +158,7 @@ export function SettingsDialog({
       open={open}
       onOpenChange={onOpenChange}
       title="Settings"
-      description="Private on-device Gemini key, body profile, sounds, and hydration alerts."
+      description="Vision API keys, body profile, sounds, and daily reminders."
       initialFocus={focusApiKey ? apiKeyRef : undefined}
       footer={
         <div className="flex w-full items-center justify-between gap-2">
@@ -166,20 +166,20 @@ export function SettingsDialog({
             Cancel
           </Button>
           <Button variant="primary" size="md" onClick={handleSave}>
-            Save Settings
+            Save settings
           </Button>
         </div>
       }
     >
       <div className="space-y-5">
         {apiKeyHint && (
-          <div className="rounded-xl border border-[#FAD9A5] bg-[#FFF2DC] px-3 py-2 text-xs font-medium text-[#A8620C]">
+          <div className="rounded-xl border border-[#B5721E]/25 bg-[#F6EBD8] px-3 py-2 text-[12.5px] font-medium text-[#7D4B0E]">
             {apiKeyHint}
           </div>
         )}
 
         <section className="space-y-3">
-          <h3 className="text-[11px] font-semibold uppercase tracking-wider text-[#7D716B]">
+          <h3 className="text-[13px] font-semibold text-[#181512]">
             Gemini API
           </h3>
           <TextField
@@ -232,19 +232,19 @@ export function SettingsDialog({
             size="sm"
           />
 
-          <div className="space-y-2.5 rounded-2xl border border-[#2B2320]/8 bg-[#FAF4EE] p-3">
+          <div className="space-y-2.5 rounded-2xl border border-[#181512]/8 bg-[#F6F3EE] p-3">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-[#7D716B]">
-                Auto-Fallback Chain
+              <span className="text-[12.5px] font-semibold text-[#181512]">
+                Auto-fallback chain
               </span>
               <span
                 data-testid="fallback-chain-badge"
-                className="rounded-full bg-white px-2 py-0.5 text-[10.5px] font-semibold text-[#2B2320] tabular-nums shadow-xs"
+                className="rounded-full border border-[#181512]/8 bg-white px-2 py-0.5 text-[11px] font-medium text-[#181512] tabular-nums"
               >
                 {activeChain.length} {activeChain.length === 1 ? "route" : "routes"}
               </span>
             </div>
-            <p className="text-[11px] leading-[1.35] text-[#7D716B]">
+            <p className="text-[12px] leading-[1.35] text-[#5C554F]">
               {activeChain.length > 0
                 ? activeChain.map((c) => c.label).join(" → ")
                 : "Add a Gemini, Groq, or OpenRouter key to enable scanning."}
@@ -253,7 +253,7 @@ export function SettingsDialog({
             <div className="space-y-1">
               <label
                 htmlFor="backup-gemini-keys"
-                className="block text-xs font-medium text-[#2B2320]"
+                className="block text-xs font-medium text-[#181512]"
               >
                 Backup Gemini keys
               </label>
@@ -263,7 +263,7 @@ export function SettingsDialog({
                 value={backupKeysText}
                 onChange={(e) => setBackupKeysText(e.target.value)}
                 placeholder="Paste extra free Gemini keys (one per line or comma-separated)"
-                className="w-full rounded-xl border border-[#2B2320]/10 bg-white px-3 py-2 text-xs text-[#2B2320] placeholder:text-[#A89C95] focus:border-[#EE7A5A] focus:outline-none"
+                className="w-full rounded-xl border border-[#181512]/12 bg-white px-3 py-2 text-xs text-[#181512] placeholder:text-[#8C847B] focus:border-[#D95D39] focus:outline-none"
               />
             </div>
 
@@ -291,16 +291,16 @@ export function SettingsDialog({
           </div>
         </section>
 
-        <section className="space-y-3 border-t border-[#2B2320]/8 pt-4">
+        <section className="space-y-3 border-t border-[#181512]/8 pt-4">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <Bell className="h-4 w-4 text-[#3BA3E8]" />
+              <Bell className="h-4 w-4 text-[#2577A8]" />
               <div>
-                <h3 className="text-[11px] font-semibold uppercase tracking-wider text-[#7D716B]">
-                  Hydration Alerts
+                <h3 className="text-[13px] font-semibold text-[#181512]">
+                  Hydration & streak alerts
                 </h3>
-                <p className="text-[11px] text-[#7D716B]">
-                  Water reminders & high-sodium prompts
+                <p className="text-[12px] text-[#5C554F]">
+                  Water reminders and high-sodium alerts
                 </p>
               </div>
             </div>
@@ -336,7 +336,7 @@ export function SettingsDialog({
           />
 
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-medium text-[#2B2320]">High-sodium water alert</span>
+            <span className="text-[13px] font-medium text-[#181512]">High-sodium water alert</span>
             <button
               type="button"
               aria-pressed={draftReminders.sodiumAlertEnabled}
@@ -347,10 +347,10 @@ export function SettingsDialog({
                   sodiumAlertEnabled: !p.sodiumAlertEnabled,
                 }));
               }}
-              className={`ios-press rounded-full px-3 py-1 text-[11px] font-semibold transition-colors ${
+              className={`ios-press rounded-full px-3 py-1 text-[12px] font-semibold transition-colors ${
                 draftReminders.sodiumAlertEnabled
-                  ? "border border-[#FAD9A5] bg-[#FFF2DC] text-[#A8620C]"
-                  : "border border-[#2B2320]/10 bg-[#F2EAE4] text-[#7D716B]"
+                  ? "bg-[#181512] text-[#FAF8F5]"
+                  : "border border-[#181512]/12 bg-[#F6F3EE] text-[#5C554F]"
               }`}
             >
               {draftReminders.sodiumAlertEnabled ? "On" : "Off"}
@@ -358,7 +358,7 @@ export function SettingsDialog({
           </div>
 
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-medium text-[#2B2320]">Streak reminder</span>
+            <span className="text-[13px] font-medium text-[#181512]">Streak reminder</span>
             <button
               type="button"
               aria-pressed={draftReminders.streakReminderEnabled}
@@ -370,10 +370,10 @@ export function SettingsDialog({
                   streakReminderEnabled: !p.streakReminderEnabled,
                 }));
               }}
-              className={`ios-press rounded-full px-3 py-1 text-[11px] font-semibold transition-colors ${
+              className={`ios-press rounded-full px-3 py-1 text-[12px] font-semibold transition-colors ${
                 draftReminders.streakReminderEnabled
-                  ? "bg-[#EE7A5A] text-white"
-                  : "border border-[#2B2320]/10 bg-[#F2EAE4] text-[#7D716B]"
+                  ? "bg-[#D95D39] text-[#FAF8F5]"
+                  : "border border-[#181512]/12 bg-[#F6F3EE] text-[#5C554F]"
               }`}
             >
               {draftReminders.streakReminderEnabled ? "On" : "Off"}
@@ -381,16 +381,16 @@ export function SettingsDialog({
           </div>
         </section>
 
-        <section className="flex items-center justify-between border-t border-[#2B2320]/8 pt-4">
+        <section className="flex items-center justify-between border-t border-[#181512]/8 pt-4">
           <div className="flex items-center gap-2.5">
             {soundEnabled ? (
-              <Volume2 className="h-4 w-4 text-[#EE7A5A]" />
+              <Volume2 className="h-4 w-4 text-[#181512]" />
             ) : (
-              <VolumeX className="h-4 w-4 text-[#7D716B]" />
+              <VolumeX className="h-4 w-4 text-[#787068]" />
             )}
             <div>
-              <p className="text-sm font-medium text-[#2B2320]">UI Sound Effects</p>
-              <p className="text-[11px] text-[#7D716B]">Subtle tactile audio clicks</p>
+              <p className="text-[13.5px] font-medium text-[#181512]">UI sound effects</p>
+              <p className="text-[12px] text-[#5C554F]">Subtle click feedback</p>
             </div>
           </div>
           <Button
@@ -405,13 +405,13 @@ export function SettingsDialog({
           </Button>
         </section>
 
-        <section className="space-y-3 border-t border-[#2B2320]/8 pt-4">
+        <section className="space-y-3 border-t border-[#181512]/8 pt-4">
           <div className="flex items-center justify-between gap-2">
             <div>
-              <h3 className="text-[11px] font-semibold uppercase tracking-wider text-[#7D716B]">
-                Body Profile
+              <h3 className="text-[13px] font-semibold text-[#181512]">
+                Body profile
               </h3>
-              <p className="text-[11px] text-[#7D716B] tabular-nums">
+              <p className="text-[12px] text-[#5C554F] tabular-nums">
                 BMR {recommendation.bmr.toLocaleString("en-US")} · TDEE{" "}
                 {recommendation.tdee.toLocaleString("en-US")} kcal
               </p>
@@ -586,10 +586,10 @@ export function SettingsDialog({
           />
         </section>
 
-        <section className="space-y-3 border-t border-[#2B2320]/8 pt-4">
+        <section className="space-y-3 border-t border-[#181512]/8 pt-4">
           <div className="flex items-center justify-between">
-            <h3 className="text-[11px] font-semibold uppercase tracking-wider text-[#7D716B]">
-              Daily Targets
+            <h3 className="text-[13px] font-semibold text-[#181512]">
+              Daily targets
             </h3>
             <Button
               variant="ghost"
@@ -597,7 +597,7 @@ export function SettingsDialog({
               icon={<RotateCcw className="h-3.5 w-3.5" />}
               onClick={() => setDraftTargets({ ...DEFAULT_TARGETS })}
             >
-              Reset Defaults
+              Reset defaults
             </Button>
           </div>
 

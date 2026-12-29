@@ -7,7 +7,6 @@ import {
   type LineChartSeries,
   LineChartTooltip,
 } from "@/components/charts/line-chart";
-import { Badge } from "@/components/ui/badge";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { feedbackSelect, feedbackTap } from "@/lib/feedback";
 import {
@@ -30,8 +29,8 @@ export interface HistoryTabProps {
 }
 
 function formatWaterShort(ml: number): string {
-  if (ml >= 1000) return `${(ml / 1000).toFixed(1)}L`;
-  return `${Math.round(ml)}ml`;
+  if (ml >= 1000) return `${(ml / 1000).toFixed(1)} L`;
+  return `${Math.round(ml)} ml`;
 }
 
 export function HistoryTab({
@@ -73,7 +72,7 @@ export function HistoryTab({
       return {
         label: "Sodium trend",
         subtitle: `Cap ${targets.sodium.toLocaleString("en-US")} mg`,
-        series: [{ id: "metric", name: "Sodium", color: "#D98824", values }],
+        series: [{ id: "metric", name: "Sodium", color: "#B5721E", values }],
         domain: hasData ? undefined : [0, targets.sodium],
         formatValue: (v) => `${Math.round(v)} mg`,
         formatTick: (v) => (v >= 1000 ? `${(v / 1000).toFixed(1)}k` : `${Math.round(v)}`),
@@ -88,8 +87,8 @@ export function HistoryTab({
       const hasData = values.some((v) => v > 0);
       return {
         label: "Na:K ratio trend",
-        subtitle: "Ideal < 0.6",
-        series: [{ id: "metric", name: "Na:K", color: "#3CA36D", values }],
+        subtitle: "Target under 0.6",
+        series: [{ id: "metric", name: "Na:K", color: "#3F7D58", values }],
         domain: hasData ? undefined : [0, 1],
         formatValue: (v) => v.toFixed(2),
         formatTick: (v) => v.toFixed(1),
@@ -100,8 +99,8 @@ export function HistoryTab({
       const hasData = values.some((v) => v > 0);
       return {
         label: "Water trend",
-        subtitle: `Goal ${(targets.waterMl / 1000).toFixed(1)}L`,
-        series: [{ id: "metric", name: "Water", color: "#3BA3E8", values }],
+        subtitle: `Goal ${(targets.waterMl / 1000).toFixed(1)} L`,
+        series: [{ id: "metric", name: "Water", color: "#2577A8", values }],
         domain: hasData ? undefined : [0, targets.waterMl],
         formatValue: (v) => `${Math.round(v)} ml`,
         formatTick: (v) => (v >= 1000 ? `${(v / 1000).toFixed(1)}L` : `${Math.round(v)}`),
@@ -112,7 +111,7 @@ export function HistoryTab({
     return {
       label: "Calories trend",
       subtitle: `Goal ${targets.calories.toLocaleString("en-US")} kcal`,
-      series: [{ id: "metric", name: "Calories", color: "#EE7A5A", values }],
+      series: [{ id: "metric", name: "Calories", color: "#D95D39", values }],
       domain: hasData ? undefined : [0, targets.calories],
       formatValue: (v) => `${Math.round(v)} kcal`,
       formatTick: (v) => (v >= 1000 ? `${(v / 1000).toFixed(1)}k` : `${Math.round(v)}`),
@@ -123,20 +122,29 @@ export function HistoryTab({
     ? computeNaKRatio(activeDay.totals.sodium, activeDay.totals.potassium)
     : { ratio: null, tone: "neutral" as const, label: "—" };
 
+  const activeNaKColor =
+    activeNaK.tone === "good"
+      ? "text-[#2E6B47]"
+      : activeNaK.tone === "warning"
+        ? "text-[#9A5E14]"
+        : activeNaK.tone === "danger"
+          ? "text-[#C43E3E]"
+          : "text-[#5C554F]";
+
   return (
     <div className="mx-auto flex h-full min-h-0 w-full max-w-md flex-1 flex-col justify-between gap-2.5 overflow-hidden px-4 pb-5 pt-1">
       {/* Header */}
-      <div className="flex shrink-0 items-center justify-between gap-2">
+      <div className="flex shrink-0 items-baseline justify-between gap-2">
         <div>
-          <h1 className="text-[26px] font-semibold leading-tight tracking-[-0.03em] text-[#2B2320]">
+          <h1 className="text-[24px] font-semibold leading-tight tracking-[-0.025em] text-[#181512]">
             History
           </h1>
-          <p className="text-xs font-medium text-[#7D716B]">Last 7 Days</p>
+          <p className="text-[12.5px] font-normal text-[#5C554F]">Last 7 days</p>
         </div>
 
-        <span className="ios-glass rounded-full px-3 py-1.5 text-xs font-semibold text-[#2B2320] tabular-nums">
-          Avg {avgKcal.toLocaleString("en-US")} kcal · {loggedDays.length}/{days.length}d
-        </span>
+        <p className="text-[12.5px] font-medium text-[#5C554F] tabular-nums">
+          Avg <span className="font-semibold text-[#181512]">{avgKcal.toLocaleString("en-US")} kcal</span> · {loggedDays.length}/{days.length}d
+        </p>
       </div>
 
       {/* 4-Metric Switcher */}
@@ -160,13 +168,13 @@ export function HistoryTab({
         />
       </div>
 
-      {/* Animated Area Chart Card */}
-      <div className="ios-card flex min-h-0 flex-1 flex-col justify-between rounded-[24px] p-4">
+      {/* Area Chart Card */}
+      <div className="ios-card flex min-h-0 flex-1 flex-col justify-between rounded-[22px] p-4">
         <div className="mb-1 flex items-center justify-between">
-          <span className="text-xs font-semibold tracking-[-0.01em] text-[#2B2320]">
+          <span className="text-[13px] font-semibold text-[#181512]">
             {chartConfig.label}
           </span>
-          <span className="text-[11px] font-medium text-[#7D716B] tabular-nums">
+          <span className="text-[12px] font-normal text-[#5C554F] tabular-nums">
             {chartConfig.subtitle}
           </span>
         </div>
@@ -190,20 +198,20 @@ export function HistoryTab({
       </div>
 
       {/* 7-Day Selector Strip */}
-      <div className="grid shrink-0 grid-cols-7 gap-1.5">
+      <div className="grid shrink-0 grid-cols-7 gap-1">
         {days.map((day) => {
           const selected = activeDay?.dateKey === day.dateKey;
           const sodiumStatus = getSodiumStatus(day.totals.sodium, targets.sodium);
           const dotColor =
             day.meals.length === 0
               ? selected
-                ? "bg-[#FFFDFB]/35"
-                : "bg-[#2B2320]/16"
+                ? "bg-[#FAF8F5]/35"
+                : "bg-[#181512]/16"
               : sodiumStatus === "exceeded"
-                ? "bg-[#DC545B]"
+                ? "bg-[#C43E3E]"
                 : sodiumStatus === "warning"
-                  ? "bg-[#D98824]"
-                  : "bg-[#3CA36D]";
+                  ? "bg-[#B5721E]"
+                  : "bg-[#3F7D58]";
 
           return (
             <button
@@ -215,7 +223,7 @@ export function HistoryTab({
                 onSelectDate(day.dateKey);
               }}
               className={`ios-press relative flex flex-col items-center rounded-2xl py-2 text-center ${
-                selected ? "text-[#FFFDFB]" : "text-[#7D716B]"
+                selected ? "text-[#FAF8F5]" : "text-[#5C554F]"
               }`}
             >
               {selected && (
@@ -224,15 +232,15 @@ export function HistoryTab({
                   transition={
                     reduce
                       ? { duration: 0 }
-                      : { type: "spring", duration: 0.36, bounce: 0.14 }
+                      : { type: "spring", duration: 0.34, bounce: 0.1 }
                   }
-                  className="absolute inset-0 rounded-2xl bg-[#2B2320]"
+                  className="absolute inset-0 rounded-2xl bg-[#181512]"
                 />
               )}
-              <span className="relative z-10 text-[10px] font-medium">
+              <span className="relative z-10 text-[11px] font-medium">
                 {day.shortDay.slice(0, 2)}
               </span>
-              <span className="relative z-10 mt-0.5 text-[13px] font-semibold tabular-nums">
+              <span className="relative z-10 mt-0.5 text-[13.5px] font-semibold tabular-nums">
                 {day.dayNum}
               </span>
               <span className={`relative z-10 mt-1 h-1.5 w-1.5 rounded-full ${dotColor}`} />
@@ -241,70 +249,58 @@ export function HistoryTab({
         })}
       </div>
 
-      {/* Selected Day Reviewer Card */}
+      {/* Selected Day Summary Card (Unified Hairline Ledger) */}
       {activeDay && (
-        <div className="ios-card shrink-0 space-y-2.5 rounded-[22px] p-3.5">
-          <div className="flex items-center justify-between gap-2">
+        <div className="ios-card shrink-0 space-y-3 rounded-[20px] p-3.5">
+          <div className="flex items-baseline justify-between gap-2">
             <div>
-              <p className="text-[14px] font-semibold text-[#2B2320]">{activeDay.fullDate}</p>
-              <p className="text-[11px] text-[#7D716B] tabular-nums">
+              <p className="text-[14px] font-semibold text-[#181512]">{activeDay.fullDate}</p>
+              <p className="text-[12px] text-[#5C554F] tabular-nums">
                 {activeDay.meals.length} meal{activeDay.meals.length === 1 ? "" : "s"} logged
               </p>
             </div>
-            <Badge
-              tone={
-                activeNaK.tone === "good"
-                  ? "success"
-                  : activeNaK.tone === "warning"
-                    ? "warning"
-                    : activeNaK.tone === "danger"
-                      ? "danger"
-                      : "neutral"
-              }
-              size="sm"
-              dot
-            >
+            <span className={`text-[12px] font-semibold tabular-nums ${activeNaKColor}`}>
               Na:K {activeNaK.label}
-            </Badge>
+            </span>
           </div>
 
-          <div className="relative min-h-[54px] overflow-hidden">
+          <div className="relative min-h-[48px] overflow-hidden border-y border-[#181512]/8 py-2.5">
             <AnimatePresence mode="wait" initial={false}>
               <motion.div
                 key={activeDay.dateKey}
                 initial={{
                   opacity: 0,
-                  transform: reduce ? "translateY(0px)" : "translateY(4px)",
+                  transform: reduce ? "translateY(0px)" : "translateY(3px)",
                 }}
                 animate={{ opacity: 1, transform: "translateY(0px)" }}
                 exit={{
                   opacity: 0,
-                  transform: reduce ? "translateY(0px)" : "translateY(-4px)",
+                  transform: reduce ? "translateY(0px)" : "translateY(-3px)",
                 }}
-                transition={{ duration: reduce ? 0.08 : 0.16, ease: [0.23, 1, 0.32, 1] }}
-                className="grid grid-cols-4 gap-2 text-center tabular-nums"
+                transition={{ duration: reduce ? 0.08 : 0.15, ease: [0.23, 1, 0.32, 1] }}
+                className="grid grid-cols-4 divide-x divide-[#181512]/8 text-center tabular-nums"
               >
-                <div className="rounded-xl bg-[#FFEAE2]/65 py-2">
-                  <p className="text-[10px] text-[#7D716B]">Kcal</p>
-                  <p className="text-xs font-semibold text-[#C85636]">
+                <div className="px-1">
+                  <p className="text-[11px] text-[#787068]">Kcal</p>
+                  <p className="mt-0.5 text-[13px] font-semibold text-[#181512]">
                     {formatWhole(activeDay.totals.calories)}
                   </p>
                 </div>
-                <div className="rounded-xl bg-[#EFE9FF]/75 py-2">
-                  <p className="text-[10px] text-[#7D716B]">Protein</p>
-                  <p className="text-xs font-semibold text-[#6E49D1]">
+                <div className="px-1">
+                  <p className="text-[11px] text-[#787068]">Protein</p>
+                  <p className="mt-0.5 text-[13px] font-semibold text-[#2D3640]">
                     {formatGram(activeDay.totals.protein)}g
                   </p>
                 </div>
-                <div className="rounded-xl bg-[#FFF2DC]/80 py-2">
-                  <p className="text-[10px] text-[#7D716B]">Sodium</p>
-                  <p className="text-xs font-semibold text-[#B26A10]">
+                <div className="px-1">
+                  <p className="text-[11px] text-[#787068]">Sodium</p>
+                  <p className="mt-0.5 text-[13px] font-semibold text-[#9A5E14]">
                     {formatWhole(activeDay.totals.sodium)}
                   </p>
                 </div>
-                <div className="rounded-xl bg-[#E2F4FF]/80 py-2">
-                  <p className="text-[10px] text-[#7D716B]">Water</p>
-                  <p className="text-xs font-semibold text-[#1D6FA8]">
+                <div className="px-1">
+                  <p className="text-[11px] text-[#787068]">Water</p>
+                  <p className="mt-0.5 text-[13px] font-semibold text-[#2577A8]">
                     {formatWaterShort(activeDay.waterMl)}
                   </p>
                 </div>
@@ -318,10 +314,10 @@ export function HistoryTab({
               feedbackTap();
               onOpenDayMeals(activeDay.dateKey);
             }}
-            className="ios-press flex h-10 w-full items-center justify-center gap-1 rounded-full bg-[#F2EAE4] text-xs font-semibold text-[#2B2320]"
+            className="ios-press flex h-10 w-full items-center justify-center gap-1 rounded-full bg-[#EFEAE2] text-[13px] font-medium text-[#181512]"
           >
-            Review Meals ({activeDay.meals.length})
-            <ChevronRight className="h-3.5 w-3.5 text-[#7D716B]" />
+            Review meals ({activeDay.meals.length})
+            <ChevronRight className="h-3.5 w-3.5 text-[#5C554F]" />
           </button>
         </div>
       )}
