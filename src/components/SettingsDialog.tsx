@@ -22,7 +22,8 @@ import {
   kgToLb,
   lbToKg,
 } from "@/lib/nutrition";
-import { clampTargets } from "@/lib/storage";
+import { clampTargets, parseBackupKeys } from "@/lib/storage";
+import { buildVisionFallbackChain } from "@/lib/gemini";
 import {
   DEFAULT_MODEL,
   DEFAULT_TARGETS,
@@ -67,6 +68,11 @@ export function SettingsDialog({
 }: SettingsDialogProps) {
   const [apiKey, setApiKey] = useState(settings.apiKey);
   const [model, setModel] = useState(settings.model || DEFAULT_MODEL);
+  const [backupKeysText, setBackupKeysText] = useState(
+    (settings.backupGeminiKeys ?? []).join("\n"),
+  );
+  const [groqApiKey, setGroqApiKey] = useState(settings.groqApiKey ?? "");
+  const [openRouterApiKey, setOpenRouterApiKey] = useState(settings.openRouterApiKey ?? "");
   const [soundEnabled, setSoundEnabled] = useState(settings.soundEnabled !== false);
   const [draftProfile, setDraftProfile] = useState<UserProfile>(() =>
     clampUserProfile(settings.userProfile),
@@ -81,12 +87,27 @@ export function SettingsDialog({
     if (open) {
       setApiKey(settings.apiKey);
       setModel(settings.model || DEFAULT_MODEL);
+      setBackupKeysText((settings.backupGeminiKeys ?? []).join("\n"));
+      setGroqApiKey(settings.groqApiKey ?? "");
+      setOpenRouterApiKey(settings.openRouterApiKey ?? "");
       setSoundEnabled(settings.soundEnabled !== false);
       setDraftProfile(clampUserProfile(settings.userProfile));
       setDraftReminders(clampWaterReminders(settings.waterReminders));
       setDraftTargets({ ...targets });
     }
   }, [open, settings, targets]);
+
+  const activeChain = useMemo(
+    () =>
+      buildVisionFallbackChain({
+        apiKey,
+        model,
+        backupGeminiKeys: parseBackupKeys(backupKeysText),
+        groqApiKey,
+        openRouterApiKey,
+      }),
+    [apiKey, backupKeysText, groqApiKey, model, openRouterApiKey],
+  );
 
   const recommendation = useMemo(
     () => calculateRecommendedTargets(draftProfile),
@@ -103,6 +124,9 @@ export function SettingsDialog({
       apiKey: trimmedKey,
       apiKeyCleared: trimmedKey.length === 0,
       model: model.trim() || DEFAULT_MODEL,
+      backupGeminiKeys: parseBackupKeys(backupKeysText),
+      groqApiKey: groqApiKey.trim(),
+      openRouterApiKey: openRouterApiKey.trim(),
       soundEnabled,
       userProfile: clampUserProfile(draftProfile),
       waterReminders: clampWaterReminders(draftReminders),
@@ -203,6 +227,64 @@ export function SettingsDialog({
             placeholder={DEFAULT_MODEL}
             size="sm"
           />
+
+          <div className="space-y-2.5 rounded-2xl border border-[#2B2320]/8 bg-[#FAF4EE] p-3">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-[#7D716B]">
+                Auto-Fallback Chain
+              </span>
+              <span
+                data-testid="fallback-chain-badge"
+                className="rounded-full bg-white px-2 py-0.5 text-[10.5px] font-semibold text-[#2B2320] tabular-nums shadow-xs"
+              >
+                {activeChain.length} {activeChain.length === 1 ? "route" : "routes"}
+              </span>
+            </div>
+            <p className="text-[11px] leading-[1.35] text-[#7D716B]">
+              {activeChain.length > 0
+                ? activeChain.map((c) => c.label).join(" → ")
+                : "Add a Gemini, Groq, or OpenRouter key to enable scanning."}
+            </p>
+
+            <div className="space-y-1">
+              <label
+                htmlFor="backup-gemini-keys"
+                className="block text-xs font-medium text-[#2B2320]"
+              >
+                Backup Gemini keys
+              </label>
+              <textarea
+                id="backup-gemini-keys"
+                rows={2}
+                value={backupKeysText}
+                onChange={(e) => setBackupKeysText(e.target.value)}
+                placeholder="Paste extra free Gemini keys (one per line or comma-separated)"
+                className="w-full rounded-xl border border-[#2B2320]/10 bg-white px-3 py-2 text-xs text-[#2B2320] placeholder:text-[#A89C95] focus:border-[#EE7A5A] focus:outline-none"
+              />
+            </div>
+
+            <TextField
+              label="Groq API key (free fallback)"
+              type="password"
+              value={groqApiKey}
+              onChange={(e) => setGroqApiKey(e.target.value)}
+              placeholder="gsk_..."
+              hint="Free Llama 4 Scout vision at console.groq.com"
+              size="sm"
+              clearable
+            />
+
+            <TextField
+              label="OpenRouter API key (free fallback)"
+              type="password"
+              value={openRouterApiKey}
+              onChange={(e) => setOpenRouterApiKey(e.target.value)}
+              placeholder="sk-or-..."
+              hint="Auto-routes to available free vision models at openrouter.ai"
+              size="sm"
+              clearable
+            />
+          </div>
         </section>
 
         <section className="space-y-3 border-t border-[#2B2320]/8 pt-4">

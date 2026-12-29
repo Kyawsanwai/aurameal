@@ -34,7 +34,9 @@ export function ScanningOverlay({ photoSrc, retryStatus }: ScanningOverlayProps)
   }, []);
 
   const statusText = retryStatus
-    ? `Retrying (${retryStatus})…`
+    ? retryStatus.startsWith("Switching")
+      ? retryStatus
+      : `Retrying (${retryStatus})…`
     : SCAN_PHASES[phaseIdx];
 
   return (

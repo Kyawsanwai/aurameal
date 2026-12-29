@@ -1,7 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  analyzeMealWithFallback,
   analyzeMealWithGemini,
   buildAnalysisPrompt,
+  buildVisionFallbackChain,
+  extractJsonPayload,
   fetchWithRetry,
   GeminiError,
   RESPONSE_SCHEMA,
@@ -269,5 +272,69 @@ describe("gemini vision client", () => {
     const err = await caught;
     expect(err).toBeInstanceOf(GeminiError);
     expect((err as GeminiError).code).toBe("timeout");
+  });
+
+  it("extracts JSON cleanly from markdown fences", () => {
+    expect(extractJsonPayload('```json\n{"mealName":"Pho"}\n```')).toEqual({ mealName: "Pho" });
+  });
+
+  it("builds multi-provider fallback chain across Gemini models, backup keys, Groq, and OpenRouter", () => {
+    const chain = buildVisionFallbackChain({
+      apiKey: "key-1",
+      model: "gemini-3-flash-preview",
+      backupGeminiKeys: ["key-2", "key-1"],
+      groqApiKey: "gsk-123",
+      openRouterApiKey: "sk-or-456",
+    });
+    expect(chain.map((c) => `${c.provider}:${c.model}:${c.apiKey}`)).toEqual([
+      "gemini:gemini-3-flash-preview:key-1",
+      "gemini:gemini-3.1-flash-lite-preview:key-1",
+      "gemini:gemini-3-flash-preview:key-2",
+      "gemini:gemini-3.1-flash-lite-preview:key-2",
+      "groq:meta-llama/llama-4-scout-17b-16e-instruct:gsk-123",
+      "openrouter:openrouter/free:sk-or-456",
+    ]);
+  });
+
+  it("automatically falls back on 429 rate limit across Gemini models, backup keys, Groq, and OpenRouter", async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(new Response("rate limited", { status: 429 }))
+      .mockResolvedValueOnce(new Response("rate limited", { status: 429 }))
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            choices: [
+              { message: { content: `\`\`\`json\n${JSON.stringify(validPayload)}\n\`\`\`` } },
+            ],
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        ),
+      );
+
+    const statuses: string[] = [];
+    const outcome = await analyzeMealWithFallback({
+      settings: {
+        apiKey: "key-1",
+        model: "gemini-3-flash-preview",
+        backupGeminiKeys: [],
+        groqApiKey: "gsk-free",
+        openRouterApiKey: "sk-or-free",
+      },
+      imageBase64: "abc123",
+      contextTags: ["Homemade"],
+      note: "",
+      onStatus: (s) => statuses.push(s),
+    });
+
+    expect(outcome.analysis.mealName).toBe("Grilled Salmon Bowl");
+    expect(outcome.providerLabel).toBe("Groq Llama 4 Scout");
+    expect(outcome.usedFallback).toBe(true);
+    expect(fetchSpy).toHaveBeenCalledTimes(3);
+    expect(String(fetchSpy.mock.calls[2][0])).toBe(
+      "https://api.groq.com/openai/v1/chat/completions",
+    );
+    expect(statuses).toContain("Switching to Gemini 3.1 Lite…");
+    expect(statuses).toContain("Switching to Groq Llama 4 Scout…");
   });
 });

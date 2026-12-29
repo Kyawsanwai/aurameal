@@ -93,6 +93,11 @@ vi.mock("./lib/gemini", async () => {
   return {
     ...actual,
     analyzeMealWithGemini: (...args: unknown[]) => mockAnalyzeMeal(...args),
+    analyzeMealWithFallback: async (...args: unknown[]) => ({
+      analysis: await mockAnalyzeMeal(...args),
+      providerLabel: "Gemini 3 Flash",
+      usedFallback: false,
+    }),
   };
 });
 
@@ -348,7 +353,7 @@ describe("AuraMeal pastel App shell with Water Counter & Alerts", () => {
     await user.upload(fileInput, new File(["img"], "meal.jpg", { type: "image/jpeg" }));
 
     await user.click(await screen.findByRole("button", { name: /analyze meal/i }));
-    expect(await screen.findByText(/personal Gemini API key is required/i)).toBeInTheDocument();
+    expect(await screen.findByText(/Add a Gemini, Groq, or OpenRouter API key/i)).toBeInTheDocument();
   });
 
   it("mounts ThinkingOrb only after 2s and activates BorderBeam only after 3s during analysis", async () => {

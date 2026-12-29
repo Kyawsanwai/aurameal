@@ -1,4 +1,5 @@
 import type {
+  AppSettings,
   BloatRiskLevel,
   ConfidenceLevel,
   ContextTag,
@@ -8,7 +9,12 @@ import type {
   MealAnalysis,
   UserProfile,
 } from "../types/nutrition";
-import { DEFAULT_MODEL } from "../types/nutrition";
+import {
+  DEFAULT_GROQ_MODEL,
+  DEFAULT_MODEL,
+  DEFAULT_OPENROUTER_MODEL,
+  PRESET_MODELS,
+} from "../types/nutrition";
 
 export type GeminiErrorCode =
   | "missing_key"
@@ -382,6 +388,7 @@ export async function analyzeMealWithGemini(params: {
   userProfile?: UserProfile;
   targets?: DailyTargets;
   signal?: AbortSignal;
+  maxRetries?: number;
   onRetry?: (attempt: number, max: number) => void;
 }): Promise<MealAnalysis> {
   const apiKey = params.apiKey.trim();
@@ -432,7 +439,7 @@ export async function analyzeMealWithGemini(params: {
       },
       body: JSON.stringify(body),
     },
-    { signal: params.signal, onRetry: params.onRetry },
+    { signal: params.signal, maxRetries: params.maxRetries, onRetry: params.onRetry },
   );
 
   let json: unknown;
@@ -461,12 +468,291 @@ export async function analyzeMealWithGemini(params: {
     throw new GeminiError("bad_response", "Gemini returned an empty analysis. Try another photo.");
   }
 
-  let parsed: unknown;
+  const parsed = extractJsonPayload(text);
+  return validateMealAnalysis(parsed);
+}
+
+export function extractJsonPayload(rawText: string): unknown {
+  const cleaned = rawText
+    .trim()
+    .replace(/^```(?:json)?\s*/i, "")
+    .replace(/\s*```$/i, "")
+    .trim();
   try {
-    parsed = JSON.parse(text);
+    return JSON.parse(cleaned);
   } catch {
-    throw new GeminiError("bad_response", "Gemini returned malformed meal JSON.");
+    const start = cleaned.indexOf("{");
+    const end = cleaned.lastIndexOf("}");
+    if (start !== -1 && end > start) {
+      try {
+        return JSON.parse(cleaned.slice(start, end + 1));
+      } catch {
+        // Fall through to structured error.
+      }
+    }
+    throw new GeminiError("bad_response", "Vision provider returned malformed meal JSON.");
+  }
+}
+
+const OPENAI_JSON_CONTRACT = `Return ONLY a single JSON object with exact keys:
+{
+  "mealName": string,
+  "confidence": "High" | "Medium" | "Low",
+  "items": [{ "name": string, "grams": number, "calories": number, "protein": number, "carbs": number, "fat": number, "fiber": number, "sodium": number, "potassium": number }],
+  "totals": { "calories": number, "protein": number, "carbs": number, "fat": number, "fiber": number, "sodium": number, "potassium": number },
+  "bloatRisk": { "level": "Low" | "Moderate" | "High", "reason": string },
+  "bellyFatScore": { "score": integer 1-10, "reason": string },
+  "smartTweaks": [string]
+}`;
+
+export type VisionProviderKind = "gemini" | "groq" | "openrouter";
+
+export interface VisionCandidate {
+  provider: VisionProviderKind;
+  apiKey: string;
+  model: string;
+  label: string;
+}
+
+function shortGeminiModelLabel(model: string): string {
+  if (model === "gemini-3-flash-preview") return "Gemini 3 Flash";
+  if (model === "gemini-3.1-flash-lite-preview") return "Gemini 3.1 Lite";
+  return model;
+}
+
+export function buildVisionFallbackChain(
+  settings: Pick<AppSettings, "apiKey" | "model" | "backupGeminiKeys" | "groqApiKey" | "openRouterApiKey">,
+): VisionCandidate[] {
+  const candidates: VisionCandidate[] = [];
+  const primaryModel = settings.model.trim() || DEFAULT_MODEL;
+  const geminiModels = [
+    primaryModel,
+    ...PRESET_MODELS.filter((m) => m !== primaryModel),
+  ];
+
+  const geminiKeys: string[] = [];
+  const seenKeys = new Set<string>();
+  for (const raw of [settings.apiKey, ...(settings.backupGeminiKeys ?? [])]) {
+    const trimmed = raw.trim();
+    if (trimmed && !seenKeys.has(trimmed)) {
+      seenKeys.add(trimmed);
+      geminiKeys.push(trimmed);
+    }
   }
 
-  return validateMealAnalysis(parsed);
+  geminiKeys.forEach((key, keyIdx) => {
+    const keySuffix = geminiKeys.length > 1 ? ` #${keyIdx + 1}` : "";
+    for (const model of geminiModels) {
+      candidates.push({
+        provider: "gemini",
+        apiKey: key,
+        model,
+        label: `${shortGeminiModelLabel(model)}${keySuffix}`,
+      });
+    }
+  });
+
+  const groqKey = settings.groqApiKey?.trim();
+  if (groqKey) {
+    candidates.push({
+      provider: "groq",
+      apiKey: groqKey,
+      model: DEFAULT_GROQ_MODEL,
+      label: "Groq Llama 4 Scout",
+    });
+  }
+
+  const openRouterKey = settings.openRouterApiKey?.trim();
+  if (openRouterKey) {
+    candidates.push({
+      provider: "openrouter",
+      apiKey: openRouterKey,
+      model: DEFAULT_OPENROUTER_MODEL,
+      label: "OpenRouter Free",
+    });
+  }
+
+  return candidates;
+}
+
+async function analyzeMealOpenAICompatible(params: {
+  provider: "groq" | "openrouter";
+  apiKey: string;
+  model: string;
+  imageBase64: string;
+  contextTags: ContextTag[];
+  note: string;
+  userProfile?: UserProfile;
+  targets?: DailyTargets;
+  signal?: AbortSignal;
+  maxRetries?: number;
+  onRetry?: (attempt: number, max: number) => void;
+}): Promise<MealAnalysis> {
+  const endpoint =
+    params.provider === "groq"
+      ? "https://api.groq.com/openai/v1/chat/completions"
+      : "https://openrouter.ai/api/v1/chat/completions";
+
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+    Authorization: `Bearer ${params.apiKey.trim()}`,
+  };
+  if (params.provider === "openrouter") {
+    headers["HTTP-Referer"] = "https://aurameal.local";
+    headers["X-Title"] = "AuraMeal";
+  }
+
+  const prompt = `${buildAnalysisPrompt(
+    params.contextTags,
+    params.note,
+    params.userProfile,
+    params.targets,
+  )}\n\n${OPENAI_JSON_CONTRACT}`;
+
+  const body = {
+    model: params.model,
+    temperature: 0.2,
+    response_format: { type: "json_object" },
+    messages: [
+      {
+        role: "user",
+        content: [
+          { type: "text", text: prompt },
+          {
+            type: "image_url",
+            image_url: {
+              url: `data:image/jpeg;base64,${params.imageBase64}`,
+            },
+          },
+        ],
+      },
+    ],
+  };
+
+  const response = await fetchWithRetry(
+    endpoint,
+    {
+      method: "POST",
+      headers,
+      body: JSON.stringify(body),
+    },
+    { signal: params.signal, maxRetries: params.maxRetries, onRetry: params.onRetry },
+  );
+
+  let json: unknown;
+  try {
+    json = await response.json();
+  } catch {
+    throw new GeminiError("bad_response", "Vision provider returned invalid JSON.");
+  }
+
+  const content = (
+    json as {
+      choices?: Array<{
+        message?: { content?: string | Array<{ text?: string }> };
+      }>;
+    }
+  )?.choices?.[0]?.message?.content;
+
+  const text =
+    typeof content === "string"
+      ? content
+      : Array.isArray(content)
+        ? content.map((p) => (typeof p?.text === "string" ? p.text : "")).join("")
+        : "";
+
+  if (!text.trim()) {
+    throw new GeminiError("bad_response", "Vision provider returned an empty analysis.");
+  }
+
+  return validateMealAnalysis(extractJsonPayload(text));
+}
+
+export async function analyzeMealWithFallback(params: {
+  settings: Pick<
+    AppSettings,
+    "apiKey" | "model" | "backupGeminiKeys" | "groqApiKey" | "openRouterApiKey"
+  > & { userProfile?: UserProfile };
+  imageBase64: string;
+  contextTags: ContextTag[];
+  note: string;
+  targets?: DailyTargets;
+  signal?: AbortSignal;
+  onStatus?: (status: string) => void;
+}): Promise<{ analysis: MealAnalysis; providerLabel: string; usedFallback: boolean }> {
+  const candidates = buildVisionFallbackChain(params.settings);
+  if (candidates.length === 0) {
+    throw new GeminiError(
+      "missing_key",
+      "Add a Gemini, Groq, or OpenRouter API key in Settings to scan meals.",
+    );
+  }
+
+  let lastError: unknown = null;
+  let sawRateLimit = false;
+
+  for (let idx = 0; idx < candidates.length; idx++) {
+    if (params.signal?.aborted) {
+      throw new GeminiError("aborted", "Analysis cancelled.");
+    }
+    const candidate = candidates[idx];
+    const isLast = idx === candidates.length - 1;
+    // Fast-failover on rate limit when more providers/keys wait behind this one.
+    const maxRetries = isLast ? 2 : 0;
+
+    if (idx > 0) {
+      params.onStatus?.(`Switching to ${candidate.label}…`);
+    }
+
+    try {
+      const analysis =
+        candidate.provider === "gemini"
+          ? await analyzeMealWithGemini({
+              apiKey: candidate.apiKey,
+              model: candidate.model,
+              imageBase64: params.imageBase64,
+              contextTags: params.contextTags,
+              note: params.note,
+              userProfile: params.settings.userProfile,
+              targets: params.targets,
+              signal: params.signal,
+              maxRetries,
+              onRetry: (attempt, max) => params.onStatus?.(`${attempt}/${max}`),
+            })
+          : await analyzeMealOpenAICompatible({
+              provider: candidate.provider,
+              apiKey: candidate.apiKey,
+              model: candidate.model,
+              imageBase64: params.imageBase64,
+              contextTags: params.contextTags,
+              note: params.note,
+              userProfile: params.settings.userProfile,
+              targets: params.targets,
+              signal: params.signal,
+              maxRetries,
+              onRetry: (attempt, max) => params.onStatus?.(`${attempt}/${max}`),
+            });
+
+      return { analysis, providerLabel: candidate.label, usedFallback: idx > 0 };
+    } catch (err) {
+      if (err instanceof GeminiError && err.code === "aborted") {
+        throw err;
+      }
+      if (err instanceof GeminiError && err.code === "rate_limited") {
+        sawRateLimit = true;
+      }
+      lastError = err;
+    }
+  }
+
+  if (sawRateLimit) {
+    throw new GeminiError(
+      "rate_limited",
+      "All configured AI keys hit rate limits. Add a backup Gemini, Groq, or OpenRouter key in Settings.",
+      429,
+    );
+  }
+
+  if (lastError instanceof Error) throw lastError;
+  throw new GeminiError("server", "Unable to analyze this meal right now. Please retry.");
 }

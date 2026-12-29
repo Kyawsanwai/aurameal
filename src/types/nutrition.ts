@@ -148,6 +148,9 @@ export const DEFAULT_USER_PROFILE: UserProfile = {
 export interface AppSettings {
   apiKey: string;
   model: string;
+  backupGeminiKeys?: string[];
+  groqApiKey?: string;
+  openRouterApiKey?: string;
   onboardingCompleted: boolean;
   tourCompleted: boolean;
   soundEnabled: boolean;
@@ -175,10 +178,15 @@ export const TARGET_BOUNDS: Record<keyof DailyTargets, { min: number; max: numbe
 
 export const DEFAULT_MODEL = "gemini-3-flash-preview";
 export const PRESET_MODELS = ["gemini-3-flash-preview", "gemini-3.1-flash-lite-preview"] as const;
+export const DEFAULT_GROQ_MODEL = "meta-llama/llama-4-scout-17b-16e-instruct";
+export const DEFAULT_OPENROUTER_MODEL = "openrouter/free";
 
 export const DEFAULT_SETTINGS: AppSettings = {
   apiKey: "",
   model: DEFAULT_MODEL,
+  backupGeminiKeys: [],
+  groqApiKey: "",
+  openRouterApiKey: "",
   onboardingCompleted: false,
   tourCompleted: false,
   soundEnabled: true,

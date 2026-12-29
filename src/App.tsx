@@ -36,7 +36,7 @@ import {
   feedbackTap,
   setFeedbackSoundEnabled,
 } from "@/lib/feedback";
-import { analyzeMealWithGemini, GeminiError } from "@/lib/gemini";
+import { analyzeMealWithFallback, GeminiError } from "@/lib/gemini";
 import type { ProcessedPhoto } from "@/lib/image";
 import {
   configureStatusBar,
@@ -62,6 +62,7 @@ import {
   addWaterEntry,
   deleteMealLog,
   getLocalDateKey,
+  hasAnyVisionKey,
   loadLogs,
   loadRecentDays,
   loadSettings,
@@ -460,9 +461,9 @@ export default function App() {
 
   const handleAnalyze = useCallback(async () => {
     if (!photo) return;
-    if (!settings.apiKey.trim()) {
+    if (!hasAnyVisionKey(settings)) {
       setFocusApiKey(true);
-      setApiKeyHint("A personal Gemini API key is required to analyze meals.");
+      setApiKeyHint("Add a Gemini, Groq, or OpenRouter API key to analyze meals.");
       setSettingsOpen(true);
       return;
     }
@@ -476,16 +477,14 @@ export default function App() {
     setStage("analyzing");
 
     try {
-      const result = await analyzeMealWithGemini({
-        apiKey: settings.apiKey,
-        model: settings.model,
+      const { analysis: result, providerLabel, usedFallback } = await analyzeMealWithFallback({
+        settings,
         imageBase64: photo.analysisBase64,
         contextTags,
         note,
-        userProfile: settings.userProfile,
         targets,
         signal: controller.signal,
-        onRetry: (attempt, max) => setRetryStatus(`${attempt}/${max}`),
+        onStatus: (status) => setRetryStatus(status),
       });
       if (controller.signal.aborted) return;
       setAnalysis(result);
@@ -497,6 +496,9 @@ export default function App() {
       setRetryStatus(null);
       setStage("results");
       feedbackSuccess();
+      if (usedFallback) {
+        flashIsland("logged", `Scanned via ${providerLabel}`);
+      }
     } catch (err) {
       if (err instanceof GeminiError && err.code === "aborted") return;
       setRetryStatus(null);
@@ -509,7 +511,7 @@ export default function App() {
         abortRef.current = null;
       }
     }
-  }, [contextTags, flashIsland, note, photo, settings.apiKey, settings.model, settings.userProfile, targets]);
+  }, [contextTags, flashIsland, note, photo, settings, targets]);
 
   const handleEditIngredient = useCallback((itemId: string, nextGrams: number) => {
     setItems((prev) => prev.map((it) => (it.id === itemId ? scaleIngredient(it, nextGrams) : it)));
@@ -977,7 +979,11 @@ export default function App() {
                     <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-[#FFB093]" />
                   )}
                   <span>
-                    {retryStatus ? `Retrying ${retryStatus}…` : "Scanning meal…"}
+                    {retryStatus
+                      ? retryStatus.startsWith("Switching")
+                        ? retryStatus
+                        : `Retrying ${retryStatus}…`
+                      : "Scanning meal…"}
                   </span>
                 </div>
               </DynamicIslandView>
@@ -1021,7 +1027,7 @@ export default function App() {
             className="ios-press ios-glass relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[#2B2320]"
           >
             <Settings className="h-4 w-4" />
-            {!settings.apiKey.trim() && (
+            {!hasAnyVisionKey(settings) && (
               <span
                 aria-label="API key not configured"
                 className="absolute right-2 top-2 h-2 w-2 rounded-full bg-[#EE7A5A] ring-2 ring-[#FFFDFB]"

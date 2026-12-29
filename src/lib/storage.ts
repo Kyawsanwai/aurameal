@@ -160,12 +160,54 @@ function clampBestStreak(value: unknown): number {
   return Math.round(num);
 }
 
+export function parseBackupKeys(raw: string): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const part of raw.split(/[\r\n,;]+/)) {
+    const trimmed = part.trim();
+    if (trimmed && !seen.has(trimmed)) {
+      seen.add(trimmed);
+      out.push(trimmed);
+      if (out.length >= 10) break;
+    }
+  }
+  return out;
+}
+
+function normalizeKeyList(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const item of value) {
+    if (typeof item !== "string") continue;
+    const trimmed = item.trim();
+    if (trimmed && !seen.has(trimmed)) {
+      seen.add(trimmed);
+      out.push(trimmed);
+      if (out.length >= 10) break;
+    }
+  }
+  return out;
+}
+
+export function hasAnyVisionKey(settings: AppSettings): boolean {
+  return Boolean(
+    settings.apiKey.trim() ||
+      (settings.backupGeminiKeys ?? []).some((k) => k.trim().length > 0) ||
+      settings.groqApiKey?.trim() ||
+      settings.openRouterApiKey?.trim(),
+  );
+}
+
 export async function loadSettings(adapter: StorageAdapter = getDefaultAdapter()): Promise<AppSettings> {
   const obj = parseJsonObject(await adapter.get(SETTINGS_KEY));
   if (!obj) {
     return {
       ...DEFAULT_SETTINGS,
       apiKey: getBundledApiKey(),
+      backupGeminiKeys: [],
+      groqApiKey: "",
+      openRouterApiKey: "",
       userProfile: { ...DEFAULT_SETTINGS.userProfile },
       waterReminders: { ...DEFAULT_SETTINGS.waterReminders },
       bestStreak: 0,
@@ -180,6 +222,9 @@ export async function loadSettings(adapter: StorageAdapter = getDefaultAdapter()
       typeof obj.model === "string" && obj.model.trim().length > 0
         ? obj.model.trim()
         : DEFAULT_MODEL,
+    backupGeminiKeys: normalizeKeyList(obj.backupGeminiKeys),
+    groqApiKey: typeof obj.groqApiKey === "string" ? obj.groqApiKey.trim() : "",
+    openRouterApiKey: typeof obj.openRouterApiKey === "string" ? obj.openRouterApiKey.trim() : "",
     onboardingCompleted: Boolean(obj.onboardingCompleted),
     tourCompleted: Boolean(obj.tourCompleted),
     soundEnabled: typeof obj.soundEnabled === "boolean" ? obj.soundEnabled : true,
@@ -199,6 +244,9 @@ export async function saveSettings(
   const normalized: AppSettings = {
     apiKey: settings.apiKey.trim(),
     model: settings.model.trim() || DEFAULT_MODEL,
+    backupGeminiKeys: normalizeKeyList(settings.backupGeminiKeys),
+    groqApiKey: (settings.groqApiKey ?? "").trim(),
+    openRouterApiKey: (settings.openRouterApiKey ?? "").trim(),
     onboardingCompleted: Boolean(settings.onboardingCompleted),
     tourCompleted: Boolean(settings.tourCompleted),
     soundEnabled: settings.soundEnabled !== false,

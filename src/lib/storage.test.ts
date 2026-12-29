@@ -9,12 +9,14 @@ import {
   getLogsKey,
   getRecentDateKeys,
   getWaterKey,
+  hasAnyVisionKey,
   loadLogs,
   loadRecentDays,
   loadSettings,
   loadStreakStats,
   loadTargets,
   loadWaterEntries,
+  parseBackupKeys,
   restoreMealLog,
   saveSettings,
   saveTargets,
@@ -111,6 +113,9 @@ describe("storage persistence layer", () => {
       {
         apiKey: "test-key",
         model: "gemini-3.1-flash-lite-preview",
+        backupGeminiKeys: ["bk-1", "bk-2"],
+        groqApiKey: "gsk-test",
+        openRouterApiKey: "sk-or-test",
         onboardingCompleted: true,
         tourCompleted: true,
         soundEnabled: false,
@@ -124,6 +129,9 @@ describe("storage persistence layer", () => {
     expect(await loadSettings(adapter)).toEqual({
       apiKey: "test-key",
       model: "gemini-3.1-flash-lite-preview",
+      backupGeminiKeys: ["bk-1", "bk-2"],
+      groqApiKey: "gsk-test",
+      openRouterApiKey: "sk-or-test",
       onboardingCompleted: true,
       tourCompleted: true,
       soundEnabled: false,
@@ -132,6 +140,9 @@ describe("storage persistence layer", () => {
       bestStreak: 4,
       apiKeyCleared: false,
     });
+    expect(parseBackupKeys(" k1 , k2 \n k1 ; k3 ")).toEqual(["k1", "k2", "k3"]);
+    expect(hasAnyVisionKey({ ...DEFAULT_SETTINGS, groqApiKey: "gsk_1" })).toBe(true);
+    expect(hasAnyVisionKey(DEFAULT_SETTINGS)).toBe(false);
 
     // Legacy settings without soundEnabled, userProfile, or waterReminders default cleanly
     const legacy = createMemoryAdapter({
