@@ -154,6 +154,18 @@ export function getBundledApiKey(): string {
   return typeof raw === "string" ? raw.trim() : "";
 }
 
+export function getBundledGroqApiKey(): string {
+  if (import.meta.env?.MODE === "test") return "";
+  const raw = import.meta.env?.VITE_DEFAULT_GROQ_API_KEY;
+  return typeof raw === "string" ? raw.trim() : "";
+}
+
+export function getBundledOpenRouterApiKey(): string {
+  if (import.meta.env?.MODE === "test") return "";
+  const raw = import.meta.env?.VITE_DEFAULT_OPENROUTER_API_KEY;
+  return typeof raw === "string" ? raw.trim() : "";
+}
+
 function clampBestStreak(value: unknown): number {
   const num = typeof value === "number" ? value : Number(value);
   if (!Number.isFinite(num) || num < 0) return 0;
@@ -206,16 +218,23 @@ export async function loadSettings(adapter: StorageAdapter = getDefaultAdapter()
       ...DEFAULT_SETTINGS,
       apiKey: getBundledApiKey(),
       backupGeminiKeys: [],
-      groqApiKey: "",
-      openRouterApiKey: "",
+      groqApiKey: getBundledGroqApiKey(),
+      openRouterApiKey: getBundledOpenRouterApiKey(),
       userProfile: { ...DEFAULT_SETTINGS.userProfile },
       waterReminders: { ...DEFAULT_SETTINGS.waterReminders },
       bestStreak: 0,
       apiKeyCleared: false,
+      groqKeyCleared: false,
+      openRouterKeyCleared: false,
     };
   }
   const apiKeyCleared = Boolean(obj.apiKeyCleared);
+  const groqKeyCleared = Boolean(obj.groqKeyCleared);
+  const openRouterKeyCleared = Boolean(obj.openRouterKeyCleared);
   const savedKey = typeof obj.apiKey === "string" ? obj.apiKey.trim() : "";
+  const savedGroq = typeof obj.groqApiKey === "string" ? obj.groqApiKey.trim() : "";
+  const savedOpenRouter =
+    typeof obj.openRouterApiKey === "string" ? obj.openRouterApiKey.trim() : "";
   return {
     apiKey: savedKey || (apiKeyCleared ? "" : getBundledApiKey()),
     model:
@@ -223,8 +242,9 @@ export async function loadSettings(adapter: StorageAdapter = getDefaultAdapter()
         ? obj.model.trim()
         : DEFAULT_MODEL,
     backupGeminiKeys: normalizeKeyList(obj.backupGeminiKeys),
-    groqApiKey: typeof obj.groqApiKey === "string" ? obj.groqApiKey.trim() : "",
-    openRouterApiKey: typeof obj.openRouterApiKey === "string" ? obj.openRouterApiKey.trim() : "",
+    groqApiKey: savedGroq || (groqKeyCleared ? "" : getBundledGroqApiKey()),
+    openRouterApiKey:
+      savedOpenRouter || (openRouterKeyCleared ? "" : getBundledOpenRouterApiKey()),
     onboardingCompleted: Boolean(obj.onboardingCompleted),
     tourCompleted: Boolean(obj.tourCompleted),
     soundEnabled: typeof obj.soundEnabled === "boolean" ? obj.soundEnabled : true,
@@ -234,6 +254,8 @@ export async function loadSettings(adapter: StorageAdapter = getDefaultAdapter()
     ),
     bestStreak: clampBestStreak(obj.bestStreak),
     apiKeyCleared,
+    groqKeyCleared,
+    openRouterKeyCleared,
   };
 }
 
@@ -254,6 +276,8 @@ export async function saveSettings(
     waterReminders: clampWaterReminders(settings.waterReminders),
     bestStreak: clampBestStreak(settings.bestStreak),
     apiKeyCleared: Boolean(settings.apiKeyCleared),
+    groqKeyCleared: Boolean(settings.groqKeyCleared),
+    openRouterKeyCleared: Boolean(settings.openRouterKeyCleared),
   };
   await adapter.set(SETTINGS_KEY, JSON.stringify(normalized));
 }

@@ -119,14 +119,18 @@ export function SettingsDialog({
   const handleSave = () => {
     feedbackTap();
     const trimmedKey = apiKey.trim();
+    const trimmedGroq = groqApiKey.trim();
+    const trimmedOpenRouter = openRouterApiKey.trim();
     onSaveSettings({
       ...settings,
       apiKey: trimmedKey,
       apiKeyCleared: trimmedKey.length === 0,
       model: model.trim() || DEFAULT_MODEL,
       backupGeminiKeys: parseBackupKeys(backupKeysText),
-      groqApiKey: groqApiKey.trim(),
-      openRouterApiKey: openRouterApiKey.trim(),
+      groqApiKey: trimmedGroq,
+      groqKeyCleared: trimmedGroq.length === 0,
+      openRouterApiKey: trimmedOpenRouter,
+      openRouterKeyCleared: trimmedOpenRouter.length === 0,
       soundEnabled,
       userProfile: clampUserProfile(draftProfile),
       waterReminders: clampWaterReminders(draftReminders),
@@ -269,7 +273,7 @@ export function SettingsDialog({
               value={groqApiKey}
               onChange={(e) => setGroqApiKey(e.target.value)}
               placeholder="gsk_..."
-              hint="Free Llama 4 Scout vision at console.groq.com"
+              hint="Free Qwen 3.8 vision at console.groq.com"
               size="sm"
               clearable
             />

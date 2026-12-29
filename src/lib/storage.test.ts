@@ -5,6 +5,8 @@ import {
   clampTargets,
   deleteMealLog,
   getBundledApiKey,
+  getBundledGroqApiKey,
+  getBundledOpenRouterApiKey,
   getLocalDateKey,
   getLogsKey,
   getRecentDateKeys,
@@ -139,10 +141,14 @@ describe("storage persistence layer", () => {
       waterReminders: customReminders,
       bestStreak: 4,
       apiKeyCleared: false,
+      groqKeyCleared: false,
+      openRouterKeyCleared: false,
     });
     expect(parseBackupKeys(" k1 , k2 \n k1 ; k3 ")).toEqual(["k1", "k2", "k3"]);
     expect(hasAnyVisionKey({ ...DEFAULT_SETTINGS, groqApiKey: "gsk_1" })).toBe(true);
     expect(hasAnyVisionKey(DEFAULT_SETTINGS)).toBe(false);
+    expect(getBundledGroqApiKey()).toBe("");
+    expect(getBundledOpenRouterApiKey()).toBe("");
 
     // Legacy settings without soundEnabled, userProfile, or waterReminders default cleanly
     const legacy = createMemoryAdapter({

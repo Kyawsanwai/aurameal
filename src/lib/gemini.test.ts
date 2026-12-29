@@ -291,7 +291,7 @@ describe("gemini vision client", () => {
       "gemini:gemini-3.1-flash-lite-preview:key-1",
       "gemini:gemini-3-flash-preview:key-2",
       "gemini:gemini-3.1-flash-lite-preview:key-2",
-      "groq:meta-llama/llama-4-scout-17b-16e-instruct:gsk-123",
+      "groq:qwen/qwen3.8-27b:gsk-123",
       "openrouter:openrouter/free:sk-or-456",
     ]);
   });
@@ -328,13 +328,13 @@ describe("gemini vision client", () => {
     });
 
     expect(outcome.analysis.mealName).toBe("Grilled Salmon Bowl");
-    expect(outcome.providerLabel).toBe("Groq Llama 4 Scout");
+    expect(outcome.providerLabel).toBe("Groq Qwen 3.8 Vision");
     expect(outcome.usedFallback).toBe(true);
     expect(fetchSpy).toHaveBeenCalledTimes(3);
     expect(String(fetchSpy.mock.calls[2][0])).toBe(
       "https://api.groq.com/openai/v1/chat/completions",
     );
     expect(statuses).toContain("Switching to Gemini 3.1 Lite…");
-    expect(statuses).toContain("Switching to Groq Llama 4 Scout…");
+    expect(statuses).toContain("Switching to Groq Qwen 3.8 Vision…");
   });
 });

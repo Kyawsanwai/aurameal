@@ -158,6 +158,8 @@ export interface AppSettings {
   waterReminders: WaterReminderSettings;
   bestStreak?: number;
   apiKeyCleared?: boolean;
+  groqKeyCleared?: boolean;
+  openRouterKeyCleared?: boolean;
 }
 
 export const DEFAULT_TARGETS: DailyTargets = {
@@ -178,7 +180,7 @@ export const TARGET_BOUNDS: Record<keyof DailyTargets, { min: number; max: numbe
 
 export const DEFAULT_MODEL = "gemini-3-flash-preview";
 export const PRESET_MODELS = ["gemini-3-flash-preview", "gemini-3.1-flash-lite-preview"] as const;
-export const DEFAULT_GROQ_MODEL = "meta-llama/llama-4-scout-17b-16e-instruct";
+export const DEFAULT_GROQ_MODEL = "qwen/qwen3.8-27b";
 export const DEFAULT_OPENROUTER_MODEL = "openrouter/free";
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -194,6 +196,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   waterReminders: { ...DEFAULT_WATER_REMINDERS },
   bestStreak: 0,
   apiKeyCleared: false,
+  groqKeyCleared: false,
+  openRouterKeyCleared: false,
 };
 
 export const ZERO_TOTALS: MacroTotals = {

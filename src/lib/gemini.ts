@@ -558,7 +558,7 @@ export function buildVisionFallbackChain(
       provider: "groq",
       apiKey: groqKey,
       model: DEFAULT_GROQ_MODEL,
-      label: "Groq Llama 4 Scout",
+      label: "Groq Qwen 3.8 Vision",
     });
   }
 
@@ -609,10 +609,9 @@ async function analyzeMealOpenAICompatible(params: {
     params.targets,
   )}\n\n${OPENAI_JSON_CONTRACT}`;
 
-  const body = {
+  const body: Record<string, unknown> = {
     model: params.model,
     temperature: 0.2,
-    response_format: { type: "json_object" },
     messages: [
       {
         role: "user",
@@ -628,6 +627,10 @@ async function analyzeMealOpenAICompatible(params: {
       },
     ],
   };
+  // Groq supports strict json_object; omitting it on OpenRouter widens free vision routing.
+  if (params.provider === "groq") {
+    body.response_format = { type: "json_object" };
+  }
 
   const response = await fetchWithRetry(
     endpoint,
