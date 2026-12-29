@@ -3,7 +3,6 @@ import { motion, useReducedMotion } from "motion/react";
 import { useState } from "react";
 import { NumberTicker } from "@/components/ui/number-ticker";
 import { feedbackSelect, feedbackTap } from "@/lib/feedback";
-import { formatWhole } from "@/lib/nutrition";
 import type { StreakStats } from "@/types/nutrition";
 import { AnimatedFlame } from "./AnimatedFlame";
 
@@ -47,6 +46,18 @@ const SAMPLE_WEEK: HeroDayDot[] = [
   { dateKey: "7", shortDay: "S", active: true, isToday: true },
 ];
 
+function fmt(n: number): string {
+  return Math.round(Number.isFinite(n) ? n : 0).toLocaleString("en-US");
+}
+
+function formatWaterAmount(ml: number): { value: string; unit: "L" | "ml" } {
+  const safe = Math.max(0, Math.round(Number.isFinite(ml) ? ml : 0));
+  if (safe >= 1000) {
+    return { value: (safe / 1000).toFixed(1), unit: "L" };
+  }
+  return { value: safe.toLocaleString("en-US"), unit: "ml" };
+}
+
 function MiniRing({
   ratio,
   color,
@@ -62,7 +73,7 @@ function MiniRing({
   delay?: number;
   reduce: boolean;
 }) {
-  const clamped = Math.min(1, Math.max(0.03, ratio));
+  const clamped = Math.min(1, Math.max(0, ratio));
   return (
     <div className="relative mx-auto flex h-[46px] w-[46px] items-center justify-center">
       <svg
@@ -80,23 +91,25 @@ function MiniRing({
           stroke={trackColor}
           strokeWidth="3.8"
         />
-        <motion.circle
-          cx="23"
-          cy="23"
-          r={MINI_RADIUS}
-          fill="none"
-          stroke={color}
-          strokeWidth="3.8"
-          strokeLinecap="round"
-          strokeDasharray={MINI_CIRC}
-          initial={reduce ? false : { strokeDashoffset: MINI_CIRC }}
-          animate={{ strokeDashoffset: MINI_CIRC * (1 - clamped) }}
-          transition={
-            reduce
-              ? { duration: 0 }
-              : { type: "spring", duration: 0.72, bounce: 0.06, delay }
-          }
-        />
+        {clamped > 0 && (
+          <motion.circle
+            cx="23"
+            cy="23"
+            r={MINI_RADIUS}
+            fill="none"
+            stroke={color}
+            strokeWidth="3.8"
+            strokeLinecap="round"
+            strokeDasharray={MINI_CIRC}
+            initial={reduce ? false : { strokeDashoffset: MINI_CIRC }}
+            animate={{ strokeDashoffset: MINI_CIRC * (1 - clamped) }}
+            transition={
+              reduce
+                ? { duration: 0 }
+                : { type: "spring", duration: 0.72, bounce: 0.06, delay }
+            }
+          />
+        )}
       </svg>
       <span className="relative z-10 flex items-center justify-center">{icon}</span>
     </div>
@@ -135,21 +148,25 @@ export function SculptHero({
   const effWaterGoalMl = isOnboarding ? 3100 : waterGoalMl;
   const effSodiumStatus = isOnboarding ? "ok" : sodiumStatus;
 
-  const calRatio = effCalorieGoal > 0 ? Math.min(1, effCalories / effCalorieGoal) : 0;
+  const calRatio = effCalorieGoal > 0 ? Math.min(1, Math.max(0, effCalories / effCalorieGoal)) : 0;
   const calRemaining = Math.max(0, Math.round(effCalorieGoal - effCalories));
   const calOver = Math.max(0, Math.round(effCalories - effCalorieGoal));
   const isOverCal = calOver > 0;
 
-  const proteinRatio = effProteinGoal > 0 ? Math.min(1, effProtein / effProteinGoal) : 0;
+  const proteinRatio =
+    effProteinGoal > 0 ? Math.min(1, Math.max(0, effProtein / effProteinGoal)) : 0;
   const proteinLeft = Math.max(0, Math.round(effProteinGoal - effProtein));
+  const proteinOver = Math.max(0, Math.round(effProtein - effProteinGoal));
 
-  const sodiumRatio = effSodiumGoal > 0 ? Math.min(1, effSodium / effSodiumGoal) : 0;
+  const sodiumRatio =
+    effSodiumGoal > 0 ? Math.min(1, Math.max(0, effSodium / effSodiumGoal)) : 0;
   const sodiumLeft = Math.max(0, Math.round(effSodiumGoal - effSodium));
   const sodiumOver = Math.max(0, Math.round(effSodium - effSodiumGoal));
 
-  const waterRatio = effWaterGoalMl > 0 ? Math.min(1, effWaterMl / effWaterGoalMl) : 0;
-  const waterPct =
-    effWaterGoalMl > 0 ? Math.min(999, Math.round((effWaterMl / effWaterGoalMl) * 100)) : 0;
+  const waterRatio =
+    effWaterGoalMl > 0 ? Math.min(1, Math.max(0, effWaterMl / effWaterGoalMl)) : 0;
+  const waterDisplay = formatWaterAmount(effWaterMl);
+  const waterGoalL = (Math.max(1000, effWaterGoalMl) / 1000).toFixed(1);
 
   const currentStreak = isOnboarding ? 3 : (streak?.currentStreak ?? 0);
   const streakAtRisk = Boolean(!isOnboarding && streak?.streakAtRisk && currentStreak > 0);
@@ -177,6 +194,28 @@ export function SculptHero({
     : isOverCal
       ? "Calories over"
       : "Calories left";
+
+  const proteinDisplayNum = showEaten
+    ? fmt(effProtein)
+    : proteinOver > 0
+      ? `+${fmt(proteinOver)}`
+      : fmt(proteinLeft);
+  const proteinDisplayLabel = showEaten
+    ? "Protein eaten"
+    : proteinOver > 0
+      ? "Protein over"
+      : "Protein left";
+
+  const sodiumDisplayNum = showEaten
+    ? fmt(effSodium)
+    : sodiumOver > 0
+      ? `+${fmt(sodiumOver)}`
+      : fmt(sodiumLeft);
+  const sodiumDisplayLabel = showEaten
+    ? "Sodium eaten"
+    : sodiumOver > 0
+      ? "Sodium over"
+      : "Sodium left";
 
   const mainStrokeColor = isOverCal ? "#C43E3E" : "#181512";
   const sodiumStrokeColor =
@@ -282,7 +321,7 @@ export function SculptHero({
       <motion.button
         type="button"
         data-testid="sculpt-hero"
-        aria-label={`${primaryCalNumber} ${primaryCalLabel}. Tap to toggle remaining or eaten calories`}
+        aria-label={`${fmt(primaryCalNumber)} kcal ${primaryCalLabel}. Tap to toggle remaining or eaten`}
         initial={reduce ? false : { opacity: 0, y: 8 }}
         animate={{ opacity: 1, y: 0 }}
         transition={
@@ -298,14 +337,15 @@ export function SculptHero({
         }`}
       >
         <div className="min-w-0 flex-1">
-          <div className="flex items-baseline gap-1.5 tabular-nums">
+          <div className="flex items-baseline gap-1.5">
             <span
-              className={`font-semibold leading-none tracking-[-0.04em] ${
-                isOnboarding ? "text-[36px]" : "text-[44px]"
+              className={`font-semibold leading-none tracking-[-0.03em] ${
+                isOnboarding ? "text-[34px]" : "text-[42px]"
               } ${isOverCal && !showEaten ? "text-[#C43E3E]" : "text-[#181512]"}`}
             >
-              <NumberTicker value={primaryCalNumber} duration={340} />
+              <NumberTicker value={primaryCalNumber} locale="en-US" duration={280} />
             </span>
+            <span className="text-[14px] font-medium text-[#787068]">kcal</span>
           </div>
           <motion.p
             key={primaryCalLabel}
@@ -317,7 +357,7 @@ export function SculptHero({
             {primaryCalLabel}
           </motion.p>
           <p className="mt-0.5 text-[12px] font-normal text-[#5C554F] tabular-nums">
-            {formatWhole(effCalories)} eaten · {formatWhole(effCalorieGoal)} goal
+            {fmt(effCalories)} / {fmt(effCalorieGoal)} kcal eaten
           </p>
         </div>
 
@@ -340,23 +380,25 @@ export function SculptHero({
               stroke="rgba(24,21,18,0.08)"
               strokeWidth="8.5"
             />
-            <motion.circle
-              cx="49"
-              cy="49"
-              r={MAIN_RADIUS}
-              fill="none"
-              stroke={mainStrokeColor}
-              strokeWidth="8.5"
-              strokeLinecap="round"
-              strokeDasharray={MAIN_CIRC}
-              initial={reduce ? false : { strokeDashoffset: MAIN_CIRC }}
-              animate={{
-                strokeDashoffset: MAIN_CIRC * (1 - Math.max(0.03, calRatio)),
-              }}
-              transition={
-                reduce ? { duration: 0 } : { type: "spring", duration: 0.8, bounce: 0.06 }
-              }
-            />
+            {calRatio > 0 && (
+              <motion.circle
+                cx="49"
+                cy="49"
+                r={MAIN_RADIUS}
+                fill="none"
+                stroke={mainStrokeColor}
+                strokeWidth="8.5"
+                strokeLinecap="round"
+                strokeDasharray={MAIN_CIRC}
+                initial={reduce ? false : { strokeDashoffset: MAIN_CIRC }}
+                animate={{
+                  strokeDashoffset: MAIN_CIRC * (1 - calRatio),
+                }}
+                transition={
+                  reduce ? { duration: 0 } : { type: "spring", duration: 0.8, bounce: 0.06 }
+                }
+              />
+            )}
           </svg>
           <span className="absolute flex h-10 w-10 items-center justify-center rounded-full bg-[#F6F3EE]">
             <AnimatedFlame size={23} active atRisk={isOverCal} />
@@ -380,11 +422,12 @@ export function SculptHero({
           }`}
         >
           <div className="tabular-nums">
-            <p className="text-[15px] font-semibold leading-tight tracking-[-0.02em] text-[#181512]">
-              {proteinLeft}g
+            <p className="text-[15px] font-semibold leading-tight tracking-[-0.02em] text-[#181512] whitespace-nowrap">
+              {proteinDisplayNum}
+              <span className="ml-0.5 text-[11px] font-medium text-[#787068]">g</span>
             </p>
             <p className="mt-0.5 truncate text-[11.5px] font-medium text-[#5C554F]">
-              Protein left
+              {proteinDisplayLabel}
             </p>
           </div>
           <div className="mt-2">
@@ -415,11 +458,11 @@ export function SculptHero({
                     : "text-[#181512]"
               }`}
             >
-              {sodiumOver > 0 ? `+${sodiumOver}` : sodiumLeft}
-              <span className="ml-0.5 text-[11px] font-normal text-[#5C554F]">mg</span>
+              {sodiumDisplayNum}
+              <span className="ml-0.5 text-[11px] font-medium text-[#787068]">mg</span>
             </p>
             <p className="mt-0.5 truncate text-[11.5px] font-medium text-[#5C554F]">
-              {sodiumOver > 0 ? "Sodium over" : "Sodium left"}
+              {sodiumDisplayLabel}
             </p>
           </div>
           <div className="mt-2">
@@ -456,11 +499,14 @@ export function SculptHero({
           }`}
         >
           <div className="tabular-nums">
-            <p className="text-[15px] font-semibold leading-tight tracking-[-0.02em] text-[#181512]">
-              {waterPct}%
+            <p className="text-[15px] font-semibold leading-tight tracking-[-0.02em] text-[#181512] whitespace-nowrap">
+              {waterDisplay.value}
+              <span className="ml-0.5 text-[11px] font-medium text-[#787068]">
+                {waterDisplay.unit}
+              </span>
             </p>
             <p className="mt-0.5 truncate text-[11.5px] font-medium text-[#5C554F]">
-              Water
+              of {waterGoalL} L
             </p>
           </div>
           <div className="mt-2">

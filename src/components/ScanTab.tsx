@@ -341,9 +341,9 @@ export function ScanTab({
             <motion.div
               key="stage-ready"
               {...stageMotionProps}
-              className="absolute inset-0 flex flex-col justify-between gap-2.5 px-4 pb-5 pt-1"
+              className="absolute inset-0 flex flex-col justify-between gap-3 px-4 pb-5 pt-1"
             >
-              <div data-tour="orb-scan" className="w-full">
+              <div data-tour="orb-scan" className="my-auto w-full">
                 <SculptHero
                   variant="scan"
                   calories={todayCalories}
